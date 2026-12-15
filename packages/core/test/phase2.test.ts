@@ -73,4 +73,28 @@ describe("Phase 2 safe evidence and provider path", () => {
     expect(result.findings.some((finding) => finding.category === "unsupported_claim")).toBe(true);
     expect(provider.calls).toHaveLength(1);
   });
+
+  it("detects a conflicting numeric claim without requiring a model", async () => {
+    const fetcher: CitationFetcher = { async fetch() { return { ok: true, status: 200, excerpt: "Revenue increased 12 percent in 2025.", retrievedAt: "2026-12-15T00:00:00.000Z" }; } };
+    const result = await evaluate({ path: "report.md", content: `# Report\n\nRevenue increased 43% in 2025 [source](https://example.com/source).\n\n## Sources\n\n## Limitations\n\n- Small fixture.` }, defaultResearchReportPolicy, { fetcher });
+    expect(result.findings.some((finding) => finding.ruleId === "claim-number-mismatch")).toBe(true);
+    expect(result.status).toBe("fail");
+  });
+
+  it("rejects credential-bearing citation URLs before fetching", async () => {
+    let called = false;
+    const fetcher: CitationFetcher = { async fetch() { called = true; return { ok: true, status: 200 }; } };
+    const result = await evaluate({ path: "report.md", content: `# Report\n\nThe source supports this claim [source](https://user:password@example.com/source).\n\n## Sources\n\n## Limitations\n\n- Small fixture.` }, defaultResearchReportPolicy, { fetcher });
+    expect(result.findings.some((finding) => finding.category === "unsafe_url")).toBe(true);
+    expect(called).toBe(false);
+  });
+
+  it("blocks credential-shaped query parameters before fetching", async () => {
+    let called = false;
+    const fetcher: CitationFetcher = { async fetch() { called = true; return { ok: true, status: 200 }; } };
+    const result = await evaluate({ path: "report.md", content: `# Report\n\nThe source supports this claim [source](https://example.com/source?token=do-not-fetch).\n\n## Sources\n\n## Limitations\n\n- Small fixture.` }, defaultResearchReportPolicy, { fetcher });
+    expect(result.findings.some((finding) => finding.category === "unsafe_url")).toBe(true);
+    expect(JSON.stringify(result)).not.toContain("do-not-fetch");
+    expect(called).toBe(false);
+  });
 });

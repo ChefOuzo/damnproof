@@ -1,0 +1,18 @@
+import { describe, expect, it } from "vitest";
+import { isUnsafeResolvedHost } from "../src/egress.js";
+
+function dnsFetch(addresses: string[]): typeof fetch {
+  return async () => new Response(JSON.stringify({ Answer: addresses.map((data) => ({ data })) }), { status: 200 });
+}
+
+describe("host resolution egress guard", () => {
+  it("fails closed for private DNS answers", async () => {
+    expect(await isUnsafeResolvedHost("example.test", dnsFetch(["10.0.0.4"]))).toBe(true);
+  });
+  it("allows a public DNS answer", async () => {
+    expect(await isUnsafeResolvedHost("example.test", dnsFetch(["93.184.216.34"]))).toBe(false);
+  });
+  it("fails closed when DNS is unavailable", async () => {
+    expect(await isUnsafeResolvedHost("example.test", async () => { throw new Error("offline"); })).toBe(true);
+  });
+});

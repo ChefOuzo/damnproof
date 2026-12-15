@@ -2,7 +2,7 @@ import { parseEvaluationJobMessage } from "@damnproof/schemas";
 import { processGithubQueueMessage } from "./evaluate.js";
 import { StructuredLogger } from "@damnproof/ops";
 
-type WorkerEnv = { ENVIRONMENT: string; GITHUB_APP_ID?: string; GITHUB_PRIVATE_KEY?: string };
+type WorkerEnv = { ENVIRONMENT: string; GITHUB_APP_ID?: string; GITHUB_PRIVATE_KEY?: string; DB?: D1Database; githubClient?: import("@damnproof/github").GitHubClient; githubToken?: string; fetcher?: import("@damnproof/core").CitationFetcher };
 type QueueMessage = { body: unknown; ack(): void; retry(): void };
 type QueueBatch = { queue: string; messages: QueueMessage[] };
 const logger = new StructuredLogger({ service: "damnproof-evaluator" });

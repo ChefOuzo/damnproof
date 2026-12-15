@@ -17,7 +17,7 @@ Review status: foundation review completed 2026-12-15. This is an engineering re
 ## Not yet verified or still required
 
 - GitHub App registration, webhook secret, App ID, and private key are not configured in this repository. The live PR acceptance test cannot pass until the owner supplies and configures those values.
-- The API currently derives a tenant from a verified GitHub installation or Stripe metadata. It does not yet provide authenticated dashboard sessions or tenant-authorized result read/delete routes. Cross-tenant access acceptance test 10 is therefore not complete.
+- The API now has fail-closed HMAC session verification plus tenant-scoped result list/delete routes, and the worker has redacted result persistence. A real identity/session issuer, account-to-installation binding, uninstall cleanup, and cross-tenant integration test are still required; the static preview does not claim to be authenticated.
 - Stripe price IDs, production webhook secret, checkout flow, cancellation behavior, and plan-limit enforcement against real billing events still require controlled integration testing.
 - Model provider credentials and explicit per-tenant consent are not configured. The deterministic path remains the safe default.
 - The current in-memory API rate limiter is per Worker isolate, not a global account-wide limiter. It is a burst safeguard, not an abuse-prevention or quota system.

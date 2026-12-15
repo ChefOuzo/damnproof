@@ -8,7 +8,7 @@ rules:
   secret_detection: true
   broken_citations: true
   unsafe_urls: true
-  unsupported_claims: false
+  unsupported_claims: true
   missing_citations: true
   required_sections:
     - sources

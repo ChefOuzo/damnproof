@@ -1,4 +1,4 @@
-import { duplicateCitationFindings, detectSecrets, missingCitationFindings, redactPotentialSecrets, requiredSectionFindings, unsafeUrlFindings } from "./rules.js";
+import { conflictingNumberFindings, duplicateCitationFindings, detectSecrets, missingCitationFindings, redactPotentialSecrets, redactUrlForOutput, requiredSectionFindings, unsafeUrlFindings } from "./rules.js";
 import { parseMarkdown } from "./parser.js";
 import { NativeCitationFetcher } from "./fetcher.js";
 import { extractClaims } from "./claims.js";
@@ -23,8 +23,19 @@ export async function evaluate(input: InputFile, policy: Policy, options: Evalua
   const fetchedEvidence = new Map<string, FetchOutcome>();
   if (policy.rules.broken_citations !== false) {
     const safeCitations = document.citations.filter((citation) => !unsafeUrlFindings(input.path, [citation], true).length);
-    for (const citation of safeCitations) {
-      const result = await fetcher.fetch(citation.url);
+    const maxUrls = options.limits?.maxUrls;
+    if (maxUrls !== undefined && safeCitations.length > maxUrls) findings.push(systemFinding(input.path, "URL evaluation limit exceeded; evaluation stopped before all citations were fetched.", "url-limit"));
+    const citationsToFetch = maxUrls === undefined ? safeCitations : safeCitations.slice(0, maxUrls);
+    const startedFetchingAt = Date.now();
+    for (const citation of citationsToFetch) {
+      const remainingMs = options.limits?.maxDurationMs === undefined ? undefined : options.limits.maxDurationMs - (Date.now() - startedFetchingAt);
+      if (remainingMs !== undefined && remainingMs <= 0) {
+        findings.push(systemFinding(input.path, "Evaluation time limit exceeded; evaluation stopped before all citations were fetched.", "time-limit"));
+        break;
+      }
+      const result = remainingMs === undefined
+        ? await fetcher.fetch(citation.url)
+        : await withTimeout(fetcher.fetch(citation.url), remainingMs, { ok: false, status: 0, error: "evaluation time limit exceeded" });
       fetchedEvidence.set(citation.url, result);
       if (!result.ok) {
         brokenCitations += 1;
@@ -40,6 +51,16 @@ export async function evaluate(input: InputFile, policy: Policy, options: Evalua
           message: `Citation could not be verified (${result.status || "network error"}).`,
           remediation: "Confirm the source is reachable, public, and supports the nearby claim."
         });
+      }
+    }
+  }
+
+  if (policy.rules.unsupported_claims !== false) {
+    for (const claim of extractClaims(document)) {
+      for (const citation of claim.citations) {
+        const evidence = fetchedEvidence.get(citation.url);
+        const excerpt = evidence?.excerpt ?? evidence?.body;
+        if (excerpt) findings.push(...conflictingNumberFindings(input.path, claim.line, claim.text, excerpt, true));
       }
     }
   }
@@ -70,6 +91,7 @@ export async function evaluate(input: InputFile, policy: Policy, options: Evalua
             evidenceExcerpt,
             evidenceRetrievedAt: evidence.retrievedAt
           }));
+          if (!evidenceExcerpt.includes(evaluation.evidenceExcerpt)) throw new Error("provider evidence excerpt did not match fetched evidence");
           if (evaluation.verdict === "supported") claimsSupported += 1;
           if (evaluation.verdict !== "supported") {
             const category = evaluation.verdict === "partial" ? "partial_support" : "unsupported_claim";
@@ -87,11 +109,11 @@ export async function evaluate(input: InputFile, policy: Policy, options: Evalua
               remediation: "Review the claim against the cited source and correct, qualify, or remove it.",
               claimText: redactPotentialSecrets(claim.text),
               confidence: evaluation.confidence,
-              evidence: [{ sourceUrl: citation.url, excerpt: redactPotentialSecrets(evaluation.evidenceExcerpt), retrievedAt: evidence.retrievedAt ?? new Date().toISOString(), contentHash: evidence.contentHash }]
+              evidence: [{ sourceUrl: redactUrlForOutput(citation.url), excerpt: redactPotentialSecrets(evaluation.evidenceExcerpt), retrievedAt: evidence.retrievedAt ?? new Date().toISOString(), contentHash: evidence.contentHash }]
             });
           }
-        } catch (error) {
-          findings.push(systemFinding(input.path, `Provider output was invalid or unavailable: ${error instanceof Error ? error.message : "unknown provider error"}`));
+        } catch {
+          findings.push(systemFinding(input.path, "Provider output was invalid or unavailable; no clean pass was allowed.", "provider"));
         }
       }
     }
@@ -130,9 +152,10 @@ export async function evaluate(input: InputFile, policy: Policy, options: Evalua
   };
 }
 
-function systemFinding(file: string, message: string): Finding {
+function systemFinding(file: string, message: string, key = "general"): Finding {
+  const safeMessage = redactPotentialSecrets(message);
   return {
-    id: `system-error:${file}:${message.slice(0, 32)}`,
+    id: `system-error:${file}:${key}`,
     ruleId: "system-error",
     ruleVersion: "1.0.0",
     category: "system_error",
@@ -140,9 +163,19 @@ function systemFinding(file: string, message: string): Finding {
     file,
     lineStart: 1,
     lineEnd: 1,
-    message: redactPotentialSecrets(message),
+    message: safeMessage,
     remediation: "Review configuration and retry after the underlying limit or provider failure is resolved."
   };
+}
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<T>((resolve) => { timer = setTimeout(() => resolve(fallback), timeoutMs); });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 function looksLikeClaimForStats(line: string): boolean {

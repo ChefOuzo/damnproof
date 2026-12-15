@@ -100,9 +100,8 @@ export function normalizeUrl(raw: string): string | undefined {
   try {
     const url = new URL(raw);
     if (!['http:', 'https:'].includes(url.protocol)) return undefined;
+    if (url.username || url.password) return undefined;
     url.hash = "";
-    url.username = "";
-    url.password = "";
     if ((url.protocol === "https:" && url.port === "443") || (url.protocol === "http:" && url.port === "80")) url.port = "";
     return url.toString();
   } catch {

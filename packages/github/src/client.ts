@@ -67,14 +67,18 @@ export function evaluationCommentMarker(repository: string, pullRequestNumber: n
 
 export async function publishEvaluation(client: GitHubClient, repository: string, pullRequestNumber: number, commitSha: string, result: EvaluationResult, token: string): Promise<void> {
   const conclusion = result.status === "pass" ? "success" : result.status === "warn" ? "neutral" : "failure";
-  const summary = result.findings.length === 0 ? "No evidence problems were found." : result.findings.map((finding) => `- **${finding.severity.toUpperCase()}** ${finding.file}:${finding.lineStart ?? "?"} — ${finding.message}`).join("\n");
+  const summary = result.findings.length === 0 ? "No evidence problems were found." : result.findings.map((finding) => `- ${finding.severity.toUpperCase()} ${safeCommentText(finding.file)}:${finding.lineStart ?? "?"} — ${safeCommentText(finding.message, 600)}`).join("\n").slice(0, 5_000);
   await client.upsertCheckRun(repository, { name: "DamnProof", headSha: commitSha, conclusion, title: `DamnProof ${result.status.toUpperCase()}`, summary }, token);
   const marker = evaluationCommentMarker(repository, pullRequestNumber);
-  const body = `${marker}\n## DamnProof ${result.status.toUpperCase()}\n\n${summary}\n\nDamnProof flags evidence gaps; it does not guarantee truth.`;
+  const body = `${marker}\n## DamnProof ${result.status.toUpperCase()}\n\n${summary}\n\nDamnProof flags evidence gaps; it does not guarantee truth.`.slice(0, 6_000);
   const comments = await client.listIssueComments(repository, pullRequestNumber, token);
   const existing = comments.find((comment) => comment.body?.includes(marker));
   if (existing) await client.updateIssueComment(repository, existing.id, body, token);
   else await client.createIssueComment(repository, pullRequestNumber, body, token);
+}
+
+function safeCommentText(value: string, max = 1_000): string {
+  return value.replace(/[\\`*_#[\]<>|]/g, "\\$&").replace(/https?:\/\//gi, "http[s]://").slice(0, max);
 }
 
 export type GithubAppAuthOptions = { appId: string; privateKeyPem: string; fetchImpl?: typeof fetch; now?: () => number };

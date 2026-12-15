@@ -1,0 +1,6 @@
+{
+  "action": "opened",
+  "installation": { "id": 123 },
+  "repository": { "id": 456, "full_name": "ChefOuzo/damnproof" },
+  "pull_request": { "number": 8, "head": { "sha": "abcdef1234568" } }
+}

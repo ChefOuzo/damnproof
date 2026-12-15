@@ -1,10 +1,11 @@
-import { claimIdempotencyKey, ensureInstallation, ensureRepository, healthCheck, insertJob, upsertBillingCustomer, upsertSubscription, type D1Like } from "@damnproof/database";
+import { claimIdempotencyKey, deleteEvaluationForTenant, ensureInstallation, ensureRepository, findJobByCommit, findJobByDelivery, healthCheck, insertJob, listEvaluationsForTenant, markJobEnqueued, upsertBillingCustomer, upsertSubscription, type D1Like } from "@damnproof/database";
 import { parseStripeEvent, verifyStripeSignature, type StripeEvent } from "@damnproof/billing";
 import { parsePullRequestEvent, verifyGithubSignature } from "@damnproof/github";
 import type { EvaluationJobMessage } from "@damnproof/schemas";
 import { SlidingWindowRateLimiter, StructuredLogger } from "@damnproof/ops";
+import { verifySession } from "./auth.js";
 
-export type ApiEnv = { DB: D1Database; EVALUATIONS?: Queue; ENVIRONMENT: string; GITHUB_WEBHOOK_SECRET?: string; STRIPE_WEBHOOK_SECRET?: string };
+export type ApiEnv = { DB: D1Database; EVALUATIONS?: Queue; ENVIRONMENT: string; GITHUB_WEBHOOK_SECRET?: string; STRIPE_WEBHOOK_SECRET?: string; AUTH_SESSION_SECRET?: string };
 const requestLimiter = new SlidingWindowRateLimiter({ maxRequests: 120, windowMs: 60_000, maxKeys: 10_000 });
 const logger = new StructuredLogger({ service: "damnproof-api" });
 
@@ -25,10 +26,12 @@ export default {
       }
       if (url.pathname === "/webhooks/github" && request.method === "POST") return await handleGithubWebhook(request, env);
       if (url.pathname === "/webhooks/stripe" && request.method === "POST") return await handleStripeWebhook(request, env);
+      if (url.pathname === "/v1/evaluations" && request.method === "GET") return await handleEvaluationList(request, env);
+      if (url.pathname.startsWith("/v1/evaluations/") && request.method === "DELETE") return await handleEvaluationDelete(request, env);
       if (url.pathname === "/v1/jobs") return json({ error: "GITHUB_APP_NOT_ENABLED", message: "Job creation is enabled in the GitHub integration phase." }, 501, requestId);
       return json({ error: "NOT_FOUND", requestId }, 404);
-    } catch {
-      logger.error("request_error", { requestId, route: url.pathname, environment: env.ENVIRONMENT });
+    } catch (error) {
+      logger.error("request_error", { requestId, route: url.pathname, environment: env.ENVIRONMENT, errorType: error instanceof Error ? error.name : "unknown" });
       return json({ error: "INTERNAL_ERROR", requestId }, 500);
     }
   }
@@ -36,6 +39,28 @@ export default {
 
 function json(body: Record<string, unknown>, status = 200, requestId?: string): Response {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders(), "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...(requestId ? { "x-request-id": requestId } : {}) } });
+}
+
+async function authenticatedTenant(request: Request, env: ApiEnv): Promise<string | Response> {
+  if (!env.AUTH_SESSION_SECRET) return json({ error: "CONFIGURATION_REQUIRED", missing: "AUTH_SESSION_SECRET" }, 503);
+  const tenantId = await verifySession(request.headers.get("authorization"), env.AUTH_SESSION_SECRET);
+  return tenantId ?? json({ error: "UNAUTHORIZED" }, 401);
+}
+
+async function handleEvaluationList(request: Request, env: ApiEnv): Promise<Response> {
+  const tenant = await authenticatedTenant(request, env);
+  if (tenant instanceof Response) return tenant;
+  const evaluations = await listEvaluationsForTenant(env.DB as unknown as D1Like, tenant);
+  return json({ evaluations });
+}
+
+async function handleEvaluationDelete(request: Request, env: ApiEnv): Promise<Response> {
+  const tenant = await authenticatedTenant(request, env);
+  if (tenant instanceof Response) return tenant;
+  const evaluationId = decodeURIComponent(new URL(request.url).pathname.slice("/v1/evaluations/".length));
+  if (!/^eval_[A-Za-z0-9_-]+$/.test(evaluationId)) return json({ error: "INVALID_EVALUATION_ID" }, 400);
+  await deleteEvaluationForTenant(env.DB as unknown as D1Like, tenant, evaluationId);
+  return new Response(null, { status: 204, headers: corsHeaders() });
 }
 
 async function handleStripeWebhook(request: Request, env: ApiEnv): Promise<Response> {
@@ -83,18 +108,40 @@ async function handleGithubWebhook(request: Request, env: ApiEnv): Promise<Respo
   if (!event) return json({ ignored: true }, 202);
 
   const tenantId = `github-installation:${event.installationId}`;
-  const deliveryKey = `github:delivery:${event.deliveryId}`;
-  const commitKey = `github:commit:${event.repository}:${event.pullRequestNumber}:${event.commitSha}`;
-  if (!await claimIdempotencyKey(env.DB as unknown as D1Like, tenantId, deliveryKey) || !await claimIdempotencyKey(env.DB as unknown as D1Like, tenantId, commitKey)) return json({ duplicate: true }, 202);
-
   const installationId = `gh-installation:${event.installationId}`;
   const repositoryId = `gh-repository:${event.repositoryId}`;
   await ensureInstallation(env.DB as unknown as D1Like, { id: installationId, tenantId, githubInstallationId: event.installationId });
   await ensureRepository(env.DB as unknown as D1Like, { id: repositoryId, tenantId, installationId, githubRepositoryId: event.repositoryId, fullName: event.repository, policyId: "research-report" });
   const message: EvaluationJobMessage = { schemaVersion: 1, tenantId, installationId, repositoryId, githubRepository: event.repository, pullRequestNumber: event.pullRequestNumber, commitSha: event.commitSha, deliveryId: event.deliveryId, changedFiles: [], policyId: "research-report", attempt: 0, limits: { maxFiles: 20, maxUrls: 50, maxDurationMs: 60_000, maxModelCalls: 5 } };
-  await insertJob(env.DB as unknown as D1Like, { id: `job:${event.deliveryId}`, tenantId, repositoryId, deliveryId: event.deliveryId, commitSha: event.commitSha, payloadJson: JSON.stringify(message) });
-  await env.EVALUATIONS.send(message);
+  const db = env.DB as unknown as D1Like;
+  const existingByCommit = await findJobByCommit(db, tenantId, repositoryId, event.commitSha);
+  if (existingByCommit) return await recoverExistingJob(existingByCommit, env, tenantId);
+  const inserted = await insertJob(db, { id: `job:${event.deliveryId}`, tenantId, repositoryId, deliveryId: event.deliveryId, commitSha: event.commitSha, payloadJson: JSON.stringify(message) });
+  if (!inserted) {
+    const existing = await findJobByDelivery(db, tenantId, event.deliveryId);
+    if (existing) return await recoverExistingJob(existing, env, tenantId);
+    return json({ error: "JOB_NOT_DURABLE" }, 503);
+  }
+  try {
+    await env.EVALUATIONS.send(message);
+    await markJobEnqueued(env.DB as unknown as D1Like, tenantId, event.deliveryId);
+  } catch {
+    return json({ error: "QUEUE_UNAVAILABLE" }, 503);
+  }
   return json({ accepted: true, deliveryId: event.deliveryId }, 202);
+}
+
+async function recoverExistingJob(job: { payload_json: string; status: string }, env: ApiEnv, tenantId: string): Promise<Response> {
+  if (job.status === "queued" && job.payload_json) {
+    try {
+      await env.EVALUATIONS?.send(JSON.parse(job.payload_json));
+      const parsed = JSON.parse(job.payload_json) as EvaluationJobMessage;
+      await markJobEnqueued(env.DB as unknown as D1Like, tenantId, parsed.deliveryId);
+    } catch {
+      return json({ error: "QUEUE_UNAVAILABLE" }, 503);
+    }
+  }
+  return json({ duplicate: true }, 202);
 }
 
 async function readBoundedBody(request: Request, maxBytes: number): Promise<string | undefined> {
@@ -117,5 +164,5 @@ async function readBoundedBody(request: Request, maxBytes: number): Promise<stri
 }
 
 function corsHeaders(): Record<string, string> {
-  return { "access-control-allow-origin": "https://damnproof.pages.dev", "access-control-allow-methods": "GET,OPTIONS", "access-control-allow-headers": "content-type,authorization" };
+  return { "access-control-allow-origin": "https://damnproof.pages.dev", "access-control-allow-methods": "GET,DELETE,OPTIONS", "access-control-allow-headers": "content-type,authorization" };
 }

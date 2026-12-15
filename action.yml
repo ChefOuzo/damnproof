@@ -3,11 +3,10 @@ description: Check changed Markdown reports for evidence and reliability problem
 author: DamnProof contributors
 inputs:
   path:
-    description: Markdown file or directory to check.
-    required: false
-    default: .
+    description: Markdown file to check.
+    required: true
 runs:
   using: composite
   steps:
     - shell: bash
-      run: npx --yes damnproof@latest check "${{ inputs.path }}" --format sarif
+      run: node "${GITHUB_ACTION_PATH}/action-dist/index.cjs" check "${{ inputs.path }}" --format sarif

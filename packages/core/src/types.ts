@@ -135,6 +135,10 @@ export type EvaluateOptions = {
   provider?: ModelProvider;
   providerConsent?: boolean;
   modelBudget?: ModelBudget;
+  limits?: {
+    maxUrls?: number;
+    maxDurationMs?: number;
+  };
   now?: () => Date;
   repository?: string;
   commitSha?: string;
@@ -148,7 +152,7 @@ export const defaultResearchReportPolicy: Policy = {
     secret_detection: true,
     broken_citations: true,
     unsafe_urls: true,
-    unsupported_claims: false,
+    unsupported_claims: true,
     missing_citations: true,
     required_sections: ["sources", "limitations"],
     duplicate_citations: true

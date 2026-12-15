@@ -71,13 +71,37 @@ export function isUnsafeUrl(raw: string): boolean {
     const url = new URL(raw);
     const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
     if (!['http:', 'https:'].includes(url.protocol)) return true;
-    if (host === "localhost" || host.endsWith(".localhost") || host === "::1") return true;
+    if (url.username || url.password) return true;
+    if ([...url.searchParams.keys()].some((key) => /^(?:token|api[_-]?key|secret|password|auth|credential)$/i.test(key))) return true;
+    if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host === "metadata" || host === "metadata.google.internal" || host === "instance-data") return true;
     if (isIpv4(host) && privateIpv4(host)) return true;
-    if (host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) return true;
+    if (host.startsWith("::ffff:") && isIpv4(host.slice(7)) && privateIpv4(host.slice(7))) return true;
+    if (host === "::" || host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:") || host.startsWith("ff02:")) return true;
     return false;
   } catch {
     return true;
   }
+}
+
+function numberTokens(value: string): Set<string> {
+  return new Set([...value.matchAll(/\b\d+(?:\.\d+)?\s*(?:%|percent|million|billion)?\b/gi)].map((match) => match[0].replace(/\s+/g, "").toLowerCase()));
+}
+
+export function conflictingNumberFindings(file: string, line: number, claimText: string, evidenceExcerpt: string, enabled: boolean): Finding[] {
+  if (!enabled) return [];
+  const claimNumbers = numberTokens(claimText);
+  const evidenceNumbers = numberTokens(evidenceExcerpt);
+  const conflicting = [...claimNumbers].filter((number) => !evidenceNumbers.has(number));
+  if (claimNumbers.size === 0 || evidenceNumbers.size === 0 || conflicting.length === 0) return [];
+  return [finding(
+    "claim-number-mismatch",
+    "unsupported_claim",
+    "high",
+    file,
+    line,
+    `Claim number(s) ${conflicting.join(", ")} were not found in the cited evidence.`,
+    "Correct the number, qualify the claim, or replace the citation with evidence that supports it."
+  )];
 }
 
 export function unsafeUrlFindings(file: string, citations: Citation[], enabled: boolean): Finding[] {
@@ -103,6 +127,18 @@ function safeUrl(raw: string): string {
     return url.toString();
   } catch {
     return "invalid URL";
+  }
+}
+
+export function redactUrlForOutput(raw: string): string {
+  try {
+    const url = new URL(raw);
+    url.username = "";
+    url.password = "";
+    for (const key of [...url.searchParams.keys()]) if (/^(?:token|api[_-]?key|secret|password|auth|credential)$/i.test(key)) url.searchParams.set(key, "[REDACTED]");
+    return url.toString();
+  } catch {
+    return "[REDACTED_URL]";
   }
 }
 

@@ -125,6 +125,13 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
   PRIMARY KEY (tenant_id, key)
 );
 
+CREATE TABLE IF NOT EXISTS publication_leases (
+  lease_key TEXT PRIMARY KEY,
+  owner_token TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_jobs_tenant_status ON jobs (tenant_id, status);
 CREATE INDEX IF NOT EXISTS idx_evaluations_tenant_created ON evaluations (tenant_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_findings_evaluation ON findings (tenant_id, evaluation_id);
