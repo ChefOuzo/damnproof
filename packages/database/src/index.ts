@@ -9,6 +9,54 @@ export type D1Statement = {
 
 export type D1Like = { prepare(query: string): D1Statement };
 
+export type AccountRecord = { id: string; owner_github_id: string; plan: string; status: string };
+
+export async function upsertAccountForGithubUser(db: D1Like, githubUserId: string): Promise<string> {
+  const tenantId = `acct:github:${githubUserId}`;
+  const now = new Date().toISOString();
+  await db.prepare("INSERT INTO accounts (id, owner_github_id, plan, status, created_at, updated_at) VALUES (?, ?, 'free', 'active', ?, ?) ON CONFLICT(owner_github_id) DO UPDATE SET updated_at = excluded.updated_at").bind(tenantId, githubUserId, now, now).run();
+  return tenantId;
+}
+
+export async function findAccountByTenant(db: D1Like, tenantId: string): Promise<AccountRecord | null> {
+  return db.prepare("SELECT id, owner_github_id, plan, status FROM accounts WHERE id = ? LIMIT 1").bind(tenantId).first<AccountRecord>();
+}
+
+export async function findInstallationTenant(db: D1Like, githubInstallationId: number): Promise<string | null> {
+  const row = await db.prepare("SELECT tenant_id FROM installations WHERE github_installation_id = ? AND uninstalled_at IS NULL LIMIT 1").bind(String(githubInstallationId)).first<{ tenant_id: string }>();
+  return row?.tenant_id ?? null;
+}
+
+export async function countPrivateRepositories(db: D1Like, tenantId: string): Promise<number> {
+  const row = await db.prepare("SELECT COUNT(*) AS count FROM repositories WHERE tenant_id = ? AND is_private = 1").bind(tenantId).first<{ count: number }>();
+  return typeof row?.count === "number" ? row.count : 0;
+}
+
+export async function bindInstallationToTenant(db: D1Like, tenantId: string, githubInstallationId: number, installerGithubId?: string): Promise<boolean> {
+  const result = await db.prepare("UPDATE installations SET tenant_id = ?, uninstalled_at = NULL, updated_at = ? WHERE github_installation_id = ? AND uninstalled_at IS NULL AND (installer_github_id = ? OR installer_github_id IS NULL)").bind(tenantId, new Date().toISOString(), String(githubInstallationId), installerGithubId ?? "").run();
+  return result.success && (result.meta?.changes ?? 0) > 0;
+}
+
+export async function markInstallationUninstalled(db: D1Like, githubInstallationId: number): Promise<void> {
+  await db.prepare("UPDATE installations SET uninstalled_at = ?, updated_at = ? WHERE github_installation_id = ?").bind(new Date().toISOString(), new Date().toISOString(), String(githubInstallationId)).run();
+}
+
+export async function ensurePendingInstallation(db: D1Like, githubInstallationId: number, installerGithubId?: number): Promise<void> {
+  const now = new Date().toISOString();
+  await db.prepare("INSERT OR IGNORE INTO installations (id, tenant_id, github_installation_id, installer_github_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").bind(`gh-installation:${githubInstallationId}`, `pending-installation:${githubInstallationId}`, String(githubInstallationId), installerGithubId ? String(installerGithubId) : null, now, now).run();
+}
+
+export async function getBillingCustomer(db: D1Like, tenantId: string): Promise<string | undefined> {
+  const row = await db.prepare("SELECT stripe_customer_id FROM billing_customers WHERE tenant_id = ? LIMIT 1").bind(tenantId).first<{ stripe_customer_id: string }>();
+  return row?.stripe_customer_id;
+}
+
+export async function reserveEvaluationUsage(db: D1Like, tenantId: string, periodStart: string, maxEvaluations: number): Promise<boolean> {
+  const now = new Date().toISOString();
+  const result = await db.prepare("INSERT INTO usage_counters (id, tenant_id, period_start, metric, value, created_at, updated_at) VALUES (?, ?, ?, 'evaluations', 1, ?, ?) ON CONFLICT(tenant_id, period_start, metric) DO UPDATE SET value = value + 1, updated_at = excluded.updated_at WHERE usage_counters.value < ?").bind(`usage:${tenantId}:${periodStart}:evaluations`, tenantId, periodStart, now, now, maxEvaluations).run();
+  return result.success && (result.meta?.changes ?? 0) === 1;
+}
+
 export async function healthCheck(db: D1Like): Promise<boolean> {
   try {
     const row = await db.prepare("SELECT 1 AS ok").first<{ ok: number }>();
@@ -85,11 +133,11 @@ export async function insertJob(db: D1Like, input: { id: string; tenantId: strin
 }
 
 export async function ensureInstallation(db: D1Like, input: { id: string; tenantId: string; githubInstallationId: number }): Promise<void> {
-  await db.prepare("INSERT OR IGNORE INTO installations (id, tenant_id, github_installation_id, created_at) VALUES (?, ?, ?, ?)").bind(input.id, input.tenantId, String(input.githubInstallationId), new Date().toISOString()).run();
+  await db.prepare("INSERT OR IGNORE INTO installations (id, tenant_id, github_installation_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").bind(input.id, input.tenantId, String(input.githubInstallationId), new Date().toISOString(), new Date().toISOString()).run();
 }
 
-export async function ensureRepository(db: D1Like, input: { id: string; tenantId: string; installationId: string; githubRepositoryId: number; fullName: string; policyId: string }): Promise<void> {
-  await db.prepare("INSERT OR IGNORE INTO repositories (id, tenant_id, installation_id, github_repo_id, full_name, policy_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(input.id, input.tenantId, input.installationId, String(input.githubRepositoryId), input.fullName, input.policyId, new Date().toISOString(), new Date().toISOString()).run();
+export async function ensureRepository(db: D1Like, input: { id: string; tenantId: string; installationId: string; githubRepositoryId: number; fullName: string; policyId: string; isPrivate?: boolean }): Promise<void> {
+  await db.prepare("INSERT INTO repositories (id, tenant_id, installation_id, github_repo_id, full_name, policy_id, is_private, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(tenant_id, github_repo_id) DO UPDATE SET is_private = excluded.is_private, updated_at = excluded.updated_at").bind(input.id, input.tenantId, input.installationId, String(input.githubRepositoryId), input.fullName, input.policyId, input.isPrivate === true ? 1 : 0, new Date().toISOString(), new Date().toISOString()).run();
 }
 
 export async function upsertBillingCustomer(db: D1Like, tenantId: string, stripeCustomerId: string): Promise<void> {

@@ -1,0 +1,14 @@
+# Local-only values. Copy to .dev.vars; never commit the copy.
+ENVIRONMENT=local
+APP_ORIGIN=http://localhost:8788
+GITHUB_OAUTH_CLIENT_ID=replace-with-github-oauth-client-id
+GITHUB_OAUTH_REDIRECT_URI=http://localhost:8787/auth/github/callback
+GITHUB_APP_INSTALL_URL=https://github.com/apps/replace-me/installations/new
+GITHUB_WEBHOOK_SECRET=replace-with-local-webhook-secret
+AUTH_SESSION_SECRET=replace-with-at-least-32-random-characters
+GITHUB_OAUTH_CLIENT_SECRET=replace-with-local-oauth-secret
+STRIPE_SECRET_KEY=sk_test_replace
+STRIPE_WEBHOOK_SECRET=whsec_replace
+STRIPE_PRICE_PERSONAL=price_replace
+STRIPE_PRICE_TEAMS=price_replace
+STRIPE_PRICE_AGENCY=price_replace

@@ -1,11 +1,11 @@
-import { claimIdempotencyKey, deleteEvaluationForTenant, ensureInstallation, ensureRepository, findJobByCommit, findJobByDelivery, healthCheck, insertJob, listEvaluationsForTenant, markJobEnqueued, upsertBillingCustomer, upsertSubscription, type D1Like } from "@damnproof/database";
-import { parseStripeEvent, verifyStripeSignature, type StripeEvent } from "@damnproof/billing";
-import { parsePullRequestEvent, verifyGithubSignature } from "@damnproof/github";
+import { claimIdempotencyKey, countPrivateRepositories, deleteEvaluationForTenant, ensureInstallation, ensurePendingInstallation, ensureRepository, findAccountByTenant, findInstallationTenant, findJobByCommit, findJobByDelivery, getBillingCustomer, healthCheck, insertJob, listEvaluationsForTenant, markInstallationUninstalled, markJobEnqueued, reserveEvaluationUsage, upsertAccountForGithubUser, upsertBillingCustomer, upsertSubscription, bindInstallationToTenant, type D1Like } from "@damnproof/database";
+import { parseStripeEvent, StripeClient, verifyStripeSignature, type StripeEvent } from "@damnproof/billing";
+import { parseInstallationEvent, parsePullRequestEvent, verifyGithubSignature } from "@damnproof/github";
 import type { EvaluationJobMessage } from "@damnproof/schemas";
 import { SlidingWindowRateLimiter, StructuredLogger } from "@damnproof/ops";
-import { verifySession } from "./auth.js";
+import { clearSessionCookie, installStateCookieName, issueSession, issueSignedState, oauthStateCookieName, sessionCookie, sessionCookieName, stateCookie, verifyCookie, verifyCookieClaims, verifySession, verifySessionClaims, verifySignedState } from "./auth.js";
 
-export type ApiEnv = { DB: D1Database; EVALUATIONS?: Queue; ENVIRONMENT: string; GITHUB_WEBHOOK_SECRET?: string; STRIPE_WEBHOOK_SECRET?: string; AUTH_SESSION_SECRET?: string };
+export type ApiEnv = { DB: D1Database; EVALUATIONS?: Queue; ENVIRONMENT: string; GITHUB_WEBHOOK_SECRET?: string; GITHUB_APP_INSTALL_URL?: string; GITHUB_OAUTH_CLIENT_ID?: string; GITHUB_OAUTH_CLIENT_SECRET?: string; GITHUB_OAUTH_REDIRECT_URI?: string; STRIPE_WEBHOOK_SECRET?: string; STRIPE_SECRET_KEY?: string; STRIPE_PRICE_PERSONAL?: string; STRIPE_PRICE_TEAMS?: string; STRIPE_PRICE_AGENCY?: string; APP_ORIGIN?: string; AUTH_SESSION_SECRET?: string };
 const requestLimiter = new SlidingWindowRateLimiter({ maxRequests: 120, windowMs: 60_000, maxKeys: 10_000 });
 const logger = new StructuredLogger({ service: "damnproof-api" });
 
@@ -26,8 +26,15 @@ export default {
       }
       if (url.pathname === "/webhooks/github" && request.method === "POST") return await handleGithubWebhook(request, env);
       if (url.pathname === "/webhooks/stripe" && request.method === "POST") return await handleStripeWebhook(request, env);
+      if (url.pathname === "/auth/github/start" && request.method === "GET") return await handleGithubOAuthStart(request, env);
+      if (url.pathname === "/auth/github/callback" && request.method === "GET") return await handleGithubOAuthCallback(request, env);
+      if (url.pathname === "/auth/github/install" && request.method === "GET") return await handleGithubInstall(request, env);
+      if (url.pathname === "/auth/github/setup" && request.method === "GET") return await handleGithubSetup(request, env);
+      if (url.pathname === "/auth/me" && request.method === "GET") return await handleAuthMe(request, env);
+      if (url.pathname === "/auth/logout" && request.method === "POST") return new Response(null, { status: 204, headers: { ...corsHeaders(), "set-cookie": clearSessionCookie() } });
       if (url.pathname === "/v1/evaluations" && request.method === "GET") return await handleEvaluationList(request, env);
       if (url.pathname.startsWith("/v1/evaluations/") && request.method === "DELETE") return await handleEvaluationDelete(request, env);
+      if (url.pathname === "/v1/billing/checkout" && request.method === "POST") return await handleCheckout(request, env);
       if (url.pathname === "/v1/jobs") return json({ error: "GITHUB_APP_NOT_ENABLED", message: "Job creation is enabled in the GitHub integration phase." }, 501, requestId);
       return json({ error: "NOT_FOUND", requestId }, 404);
     } catch (error) {
@@ -43,8 +50,81 @@ function json(body: Record<string, unknown>, status = 200, requestId?: string): 
 
 async function authenticatedTenant(request: Request, env: ApiEnv): Promise<string | Response> {
   if (!env.AUTH_SESSION_SECRET) return json({ error: "CONFIGURATION_REQUIRED", missing: "AUTH_SESSION_SECRET" }, 503);
-  const tenantId = await verifySession(request.headers.get("authorization"), env.AUTH_SESSION_SECRET);
+  const tenantId = await verifySession(request.headers.get("authorization"), env.AUTH_SESSION_SECRET) ?? await verifyCookie(request.headers.get("cookie"), "damnproof_session", env.AUTH_SESSION_SECRET);
   return tenantId ?? json({ error: "UNAUTHORIZED" }, 401);
+}
+
+async function handleAuthMe(request: Request, env: ApiEnv): Promise<Response> {
+  const tenant = await authenticatedTenant(request, env);
+  if (tenant instanceof Response) return tenant;
+  const account = await findAccountByTenant(env.DB as unknown as D1Like, tenant);
+  return account ? json({ authenticated: true, tenantId: tenant, plan: account.plan, status: account.status }) : json({ error: "ACCOUNT_NOT_FOUND" }, 404);
+}
+
+async function handleGithubOAuthStart(request: Request, env: ApiEnv): Promise<Response> {
+  if (!env.AUTH_SESSION_SECRET) return json({ error: "CONFIGURATION_REQUIRED", missing: "AUTH_SESSION_SECRET" }, 503);
+  if (!env.GITHUB_OAUTH_CLIENT_ID || !env.GITHUB_OAUTH_REDIRECT_URI) return json({ error: "CONFIGURATION_REQUIRED", missing: "GITHUB_OAUTH_CLIENT_ID,GITHUB_OAUTH_REDIRECT_URI" }, 503);
+  const state = await issueSignedState(globalThis.crypto.randomUUID(), env.AUTH_SESSION_SECRET);
+  const target = new URL("https://github.com/login/oauth/authorize");
+  target.searchParams.set("client_id", env.GITHUB_OAUTH_CLIENT_ID);
+  target.searchParams.set("redirect_uri", env.GITHUB_OAUTH_REDIRECT_URI);
+  target.searchParams.set("scope", "read:user user:email");
+  target.searchParams.set("state", state);
+  return new Response(null, { status: 302, headers: { location: target.toString(), "set-cookie": stateCookie(oauthStateCookieName(), state) } });
+}
+
+async function handleGithubOAuthCallback(request: Request, env: ApiEnv): Promise<Response> {
+  if (!env.AUTH_SESSION_SECRET || !env.GITHUB_OAUTH_CLIENT_ID || !env.GITHUB_OAUTH_CLIENT_SECRET || !env.GITHUB_OAUTH_REDIRECT_URI) return json({ error: "CONFIGURATION_REQUIRED", missing: "GITHUB_OAUTH_CLIENT_ID,GITHUB_OAUTH_CLIENT_SECRET,GITHUB_OAUTH_REDIRECT_URI,AUTH_SESSION_SECRET" }, 503);
+  const url = new URL(request.url);
+  const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
+  const cookieState = await verifySignedState(await cookieValue(request.headers.get("cookie"), oauthStateCookieName()), env.AUTH_SESSION_SECRET);
+  if (!code || !state || !cookieState || cookieState !== state || !await verifySignedState(state, env.AUTH_SESSION_SECRET)) return json({ error: "INVALID_OAUTH_STATE" }, 400);
+  const tokenResponse = await fetch("https://github.com/login/oauth/access_token", { method: "POST", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify({ client_id: env.GITHUB_OAUTH_CLIENT_ID, client_secret: env.GITHUB_OAUTH_CLIENT_SECRET, code, redirect_uri: env.GITHUB_OAUTH_REDIRECT_URI }) });
+  if (!tokenResponse.ok) return json({ error: "GITHUB_OAUTH_FAILED" }, 502);
+  const token = await tokenResponse.json() as { access_token?: string };
+  if (!token.access_token) return json({ error: "GITHUB_OAUTH_FAILED" }, 502);
+  const userResponse = await fetch("https://api.github.com/user", { headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token.access_token}`, "x-github-api-version": "2022-11-28", "user-agent": "DamnProof/0.1" } });
+  if (!userResponse.ok) return json({ error: "GITHUB_IDENTITY_FAILED" }, 502);
+  const user = await userResponse.json() as { id?: number };
+  if (!user.id) return json({ error: "GITHUB_IDENTITY_FAILED" }, 502);
+  const tenantId = await upsertAccountForGithubUser(env.DB as unknown as D1Like, String(user.id));
+  const session = await issueSession({ tenantId, githubUserId: String(user.id), expiresAt: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7 }, env.AUTH_SESSION_SECRET);
+  const target = new URL(env.APP_ORIGIN ?? "https://damnproof.pages.dev");
+  target.pathname = `${target.pathname.replace(/\/$/, "")}/app/index.html`;
+  return new Response(null, { status: 302, headers: { location: target.toString(), "set-cookie": sessionCookie(session) } });
+}
+
+async function handleGithubInstall(request: Request, env: ApiEnv): Promise<Response> {
+  if (!env.AUTH_SESSION_SECRET) return json({ error: "CONFIGURATION_REQUIRED", missing: "AUTH_SESSION_SECRET" }, 503);
+  const tenant = await authenticatedTenant(request, env);
+  if (tenant instanceof Response) return tenant;
+  if (!env.GITHUB_APP_INSTALL_URL) return json({ error: "CONFIGURATION_REQUIRED", missing: "GITHUB_APP_INSTALL_URL" }, 503);
+  const state = await issueSignedState(tenant, env.AUTH_SESSION_SECRET);
+  const target = new URL(env.GITHUB_APP_INSTALL_URL);
+  target.searchParams.set("state", state);
+  return new Response(null, { status: 302, headers: { location: target.toString(), "set-cookie": stateCookie(installStateCookieName(), state) } });
+}
+
+async function handleGithubSetup(request: Request, env: ApiEnv): Promise<Response> {
+  if (!env.AUTH_SESSION_SECRET) return json({ error: "CONFIGURATION_REQUIRED", missing: "AUTH_SESSION_SECRET" }, 503);
+  const url = new URL(request.url);
+  const installationId = Number(url.searchParams.get("installation_id"));
+  const returnedState = url.searchParams.get("state");
+  const tenant = await authenticatedTenant(request, env);
+  const stateTenant = await verifySignedState(await cookieValue(request.headers.get("cookie"), installStateCookieName()), env.AUTH_SESSION_SECRET);
+  const sessionClaims = await verifyCookieClaims(request.headers.get("cookie"), sessionCookieName(), env.AUTH_SESSION_SECRET);
+  const resolvedTenant = tenant instanceof Response ? stateTenant : tenant;
+  const installState = await cookieValue(request.headers.get("cookie"), installStateCookieName());
+  if (!resolvedTenant || !stateTenant || !returnedState || returnedState !== installState || stateTenant !== resolvedTenant || !sessionClaims?.githubUserId || !Number.isSafeInteger(installationId) || installationId <= 0) return json({ error: "UNAUTHORIZED_INSTALLATION" }, 401);
+  if (!await bindInstallationToTenant(env.DB as unknown as D1Like, resolvedTenant, installationId, sessionClaims.githubUserId)) return json({ error: "INSTALLATION_NOT_FOUND" }, 404);
+  const target = new URL(`${env.APP_ORIGIN ?? "https://damnproof.pages.dev"}/app/index.html`);
+  target.searchParams.set("installed", "1");
+  return new Response(null, { status: 302, headers: { location: target.toString() } });
+}
+
+async function cookieValue(header: string | null, name: string): Promise<string | undefined> {
+  return header?.split(";").map((item) => item.trim()).find((item) => item.startsWith(`${name}=`))?.slice(name.length + 1);
 }
 
 async function handleEvaluationList(request: Request, env: ApiEnv): Promise<Response> {
@@ -61,6 +141,26 @@ async function handleEvaluationDelete(request: Request, env: ApiEnv): Promise<Re
   if (!/^eval_[A-Za-z0-9_-]+$/.test(evaluationId)) return json({ error: "INVALID_EVALUATION_ID" }, 400);
   await deleteEvaluationForTenant(env.DB as unknown as D1Like, tenant, evaluationId);
   return new Response(null, { status: 204, headers: corsHeaders() });
+}
+
+async function handleCheckout(request: Request, env: ApiEnv): Promise<Response> {
+  const tenant = await authenticatedTenant(request, env);
+  if (tenant instanceof Response) return tenant;
+  if (!env.STRIPE_SECRET_KEY) return json({ error: "CONFIGURATION_REQUIRED", missing: "STRIPE_SECRET_KEY" }, 503);
+  const account = await findAccountByTenant(env.DB as unknown as D1Like, tenant);
+  if (!account) return json({ error: "ACCOUNT_NOT_FOUND" }, 404);
+  const rawBody = await readBoundedBody(request, 16_000);
+  if (rawBody === undefined) return json({ error: "PAYLOAD_TOO_LARGE" }, 413);
+  let requested: unknown;
+  try { requested = JSON.parse(rawBody || "{}"); } catch { return json({ error: "INVALID_JSON" }, 400); }
+  const plan = requested && typeof requested === "object" && typeof (requested as Record<string, unknown>).plan === "string" ? String((requested as Record<string, unknown>).plan) : "";
+  const prices: Record<string, string | undefined> = { personal: env.STRIPE_PRICE_PERSONAL, teams: env.STRIPE_PRICE_TEAMS, agency: env.STRIPE_PRICE_AGENCY };
+  if (!(plan in prices) || !prices[plan]) return json({ error: "INVALID_OR_UNCONFIGURED_PLAN" }, 400);
+  const origin = env.APP_ORIGIN ?? "https://damnproof.pages.dev";
+  try {
+    const session = await new StripeClient().createCheckoutSession({ secretKey: env.STRIPE_SECRET_KEY, priceId: prices[plan]!, tenantId: tenant, customerId: await getBillingCustomer(env.DB as unknown as D1Like, tenant), successUrl: `${origin}/app/settings.html?checkout=success`, cancelUrl: `${origin}/pricing.html?checkout=cancelled` });
+    return json({ id: session.id, url: session.url });
+  } catch { return json({ error: "CHECKOUT_UNAVAILABLE" }, 502); }
 }
 
 async function handleStripeWebhook(request: Request, env: ApiEnv): Promise<Response> {
@@ -97,25 +197,40 @@ async function applyStripeEvent(db: D1Like, event: StripeEvent, tenantId: string
 
 async function handleGithubWebhook(request: Request, env: ApiEnv): Promise<Response> {
   if (!env.GITHUB_WEBHOOK_SECRET) return json({ error: "CONFIGURATION_REQUIRED", missing: "GITHUB_WEBHOOK_SECRET" }, 503);
-  if (!env.EVALUATIONS) return json({ error: "CONFIGURATION_REQUIRED", missing: "EVALUATIONS" }, 503);
   const rawBody = await readBoundedBody(request, 2_000_000);
   if (rawBody === undefined) return json({ error: "PAYLOAD_TOO_LARGE" }, 413);
   const valid = await verifyGithubSignature(rawBody, request.headers.get("x-hub-signature-256"), env.GITHUB_WEBHOOK_SECRET);
   if (!valid) return json({ error: "INVALID_SIGNATURE" }, 401);
   let payload: unknown;
   try { payload = JSON.parse(rawBody); } catch { return json({ error: "INVALID_JSON" }, 400); }
+  const installationEvent = parseInstallationEvent(request.headers.get("x-github-event"), payload);
+  if (installationEvent) {
+    const db = env.DB as unknown as D1Like;
+    if (installationEvent.action === "deleted") await markInstallationUninstalled(db, installationEvent.installationId);
+    else await ensurePendingInstallation(db, installationEvent.installationId, installationEvent.installerGithubId);
+    return json({ received: true }, 202);
+  }
+  if (!env.EVALUATIONS) return json({ error: "CONFIGURATION_REQUIRED", missing: "EVALUATIONS" }, 503);
   const event = parsePullRequestEvent(request.headers.get("x-github-event"), request.headers.get("x-github-delivery"), payload);
   if (!event) return json({ ignored: true }, 202);
 
-  const tenantId = `github-installation:${event.installationId}`;
+  const db = env.DB as unknown as D1Like;
+  const boundTenant = await findInstallationTenant(db, event.installationId);
+  const accountTenant = boundTenant ? await findAccountByTenant(db, boundTenant) : null;
+  if (env.ENVIRONMENT !== "test" && (!boundTenant || !accountTenant || accountTenant.status !== "active")) return json({ error: "INSTALLATION_NOT_BOUND" }, 403);
+  const tenantId = boundTenant ?? `github-installation:${event.installationId}`;
   const installationId = `gh-installation:${event.installationId}`;
   const repositoryId = `gh-repository:${event.repositoryId}`;
-  await ensureInstallation(env.DB as unknown as D1Like, { id: installationId, tenantId, githubInstallationId: event.installationId });
-  await ensureRepository(env.DB as unknown as D1Like, { id: repositoryId, tenantId, installationId, githubRepositoryId: event.repositoryId, fullName: event.repository, policyId: "research-report" });
-  const message: EvaluationJobMessage = { schemaVersion: 1, tenantId, installationId, repositoryId, githubRepository: event.repository, pullRequestNumber: event.pullRequestNumber, commitSha: event.commitSha, deliveryId: event.deliveryId, changedFiles: [], policyId: "research-report", attempt: 0, limits: { maxFiles: 20, maxUrls: 50, maxDurationMs: 60_000, maxModelCalls: 5 } };
-  const db = env.DB as unknown as D1Like;
+  if (!boundTenant) await ensureInstallation(db, { id: installationId, tenantId, githubInstallationId: event.installationId });
+  const limits = accountTenant ? planLimits(accountTenant.plan) : { maxFiles: 20, maxUrls: 50, maxDurationMs: 60_000, maxModelCalls: 5 };
+  const message: EvaluationJobMessage = { schemaVersion: 1, tenantId, installationId, repositoryId, githubRepository: event.repository, pullRequestNumber: event.pullRequestNumber, commitSha: event.commitSha, deliveryId: event.deliveryId, changedFiles: [], policyId: "research-report", attempt: 0, limits };
   const existingByCommit = await findJobByCommit(db, tenantId, repositoryId, event.commitSha);
   if (existingByCommit) return await recoverExistingJob(existingByCommit, env, tenantId);
+  const existingByDelivery = await findJobByDelivery(db, tenantId, event.deliveryId);
+  if (existingByDelivery) return await recoverExistingJob(existingByDelivery, env, tenantId);
+  if (accountTenant && event.isPrivate && await countPrivateRepositories(db, tenantId) >= planPrivateRepositoryLimit(accountTenant.plan)) return json({ error: "PRIVATE_REPOSITORY_LIMIT" }, 403);
+  await ensureRepository(db, { id: repositoryId, tenantId, installationId, githubRepositoryId: event.repositoryId, fullName: event.repository, policyId: "research-report", isPrivate: event.isPrivate });
+  if (accountTenant && !await reserveEvaluationUsage(db, tenantId, currentPeriodStart(), planEvaluationLimit(accountTenant.plan))) return json({ error: "EVALUATION_LIMIT" }, 429);
   const inserted = await insertJob(db, { id: `job:${event.deliveryId}`, tenantId, repositoryId, deliveryId: event.deliveryId, commitSha: event.commitSha, payloadJson: JSON.stringify(message) });
   if (!inserted) {
     const existing = await findJobByDelivery(db, tenantId, event.deliveryId);
@@ -129,6 +244,30 @@ async function handleGithubWebhook(request: Request, env: ApiEnv): Promise<Respo
     return json({ error: "QUEUE_UNAVAILABLE" }, 503);
   }
   return json({ accepted: true, deliveryId: event.deliveryId }, 202);
+}
+
+function currentPeriodStart(): string {
+  const now = new Date();
+  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;
+}
+
+function planLimits(plan: string): EvaluationJobMessage["limits"] {
+  const limits: Record<string, EvaluationJobMessage["limits"]> = {
+    free: { maxFiles: 10, maxUrls: 25, maxDurationMs: 60_000, maxModelCalls: 0 },
+    personal: { maxFiles: 25, maxUrls: 75, maxDurationMs: 90_000, maxModelCalls: 10 },
+    teams: { maxFiles: 50, maxUrls: 150, maxDurationMs: 120_000, maxModelCalls: 25 },
+    agency: { maxFiles: 100, maxUrls: 300, maxDurationMs: 180_000, maxModelCalls: 50 },
+    enterprise: { maxFiles: 500, maxUrls: 1000, maxDurationMs: 300_000, maxModelCalls: 100 }
+  };
+  return limits[plan] ?? limits.free;
+}
+
+function planEvaluationLimit(plan: string): number {
+  return ({ free: 100, personal: 500, teams: 2_000, agency: 10_000, enterprise: Number.MAX_SAFE_INTEGER } as Record<string, number>)[plan] ?? 100;
+}
+
+function planPrivateRepositoryLimit(plan: string): number {
+  return ({ free: 0, personal: 1, teams: 10, agency: 50, enterprise: Number.MAX_SAFE_INTEGER } as Record<string, number>)[plan] ?? 0;
 }
 
 async function recoverExistingJob(job: { payload_json: string; status: string }, env: ApiEnv, tenantId: string): Promise<Response> {
@@ -164,5 +303,5 @@ async function readBoundedBody(request: Request, maxBytes: number): Promise<stri
 }
 
 function corsHeaders(): Record<string, string> {
-  return { "access-control-allow-origin": "https://damnproof.pages.dev", "access-control-allow-methods": "GET,DELETE,OPTIONS", "access-control-allow-headers": "content-type,authorization" };
+  return { "access-control-allow-origin": "https://damnproof.pages.dev", "access-control-allow-methods": "GET,POST,DELETE,OPTIONS", "access-control-allow-headers": "content-type,authorization", "access-control-allow-credentials": "true", "vary": "Origin" };
 }

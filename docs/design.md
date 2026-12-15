@@ -57,7 +57,7 @@ Check Run and comment publication use deterministic identities. The adapter must
 - URL normalization rejects non-HTTP(S), credentials, loopback, private/link-local/metadata targets, and unsafe redirects. Production fetching requires a platform egress/DNS guard in addition to literal checks.
 - Secret-shaped values are redacted before findings, model input, logs, comments, and stored excerpts.
 - Provider output is schema-validated, bounded, and checked against the fetched evidence before it can influence a result.
-- Result reads and deletes require authenticated tenant and repository ownership; the static preview does not claim to implement this.
+- Result reads and deletes require a signed session and tenant scope; installation setup binds GitHub work to the authenticated account. The static preview remains fixture-only and does not claim to be authenticated.
 
 ## Acceptance harness
 
@@ -73,4 +73,4 @@ This harness proves the core and adapter contracts without pretending that a rea
 
 ## Release gate
 
-The product remains `BLOCKED` until the harness passes and the remaining external configuration is supplied: GitHub App registration/secrets, authenticated tenant sessions, result read/delete routes, Stripe price IDs/webhook secret, and a controlled real-PR run.
+The product remains `BLOCKED` until the harness passes and the remaining external configuration is supplied: GitHub App/ OAuth/Stripe Worker configuration and a controlled real-PR run.

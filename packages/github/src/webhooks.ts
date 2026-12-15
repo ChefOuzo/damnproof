@@ -4,8 +4,16 @@ export type PullRequestEvent = {
   installationId: number;
   repositoryId: number;
   repository: string;
+  isPrivate: boolean;
   pullRequestNumber: number;
   commitSha: string;
+};
+
+export type InstallationEvent = {
+  action: "created" | "deleted" | "suspend" | "unsuspend";
+  installationId: number;
+  accountGithubId: number;
+  installerGithubId?: number;
 };
 
 const ALLOWED_ACTIONS = new Set<PullRequestEvent["action"]>(["opened", "synchronize", "reopened"]);
@@ -33,11 +41,26 @@ export function parsePullRequestEvent(eventName: string | null, deliveryId: stri
   const installationId = (installation as Record<string, unknown>).id;
   const repositoryId = (repository as Record<string, unknown>).id;
   const fullName = (repository as Record<string, unknown>).full_name;
+  const isPrivate = (repository as Record<string, unknown>).private;
   const number = (pullRequest as Record<string, unknown>).number;
   const head = (pullRequest as Record<string, unknown>).head;
   const sha = head && typeof head === "object" ? (head as Record<string, unknown>).sha : undefined;
   if (typeof installationId !== "number" || typeof repositoryId !== "number" || typeof fullName !== "string" || !/^[^/]+\/[^/]+$/.test(fullName) || typeof number !== "number" || !Number.isInteger(number) || !sha || typeof sha !== "string" || !/^[a-f0-9]{7,64}$/i.test(sha)) return undefined;
-  return { action: action as PullRequestEvent["action"], deliveryId, installationId, repositoryId, repository: fullName, pullRequestNumber: number, commitSha: sha };
+  return { action: action as PullRequestEvent["action"], deliveryId, installationId, repositoryId, repository: fullName, isPrivate: isPrivate === true, pullRequestNumber: number, commitSha: sha };
+}
+
+export function parseInstallationEvent(eventName: string | null, value: unknown): InstallationEvent | undefined {
+  if (eventName !== "installation" || !value || typeof value !== "object") return undefined;
+  const payload = value as Record<string, unknown>;
+  const action = payload.action;
+  const installation = payload.installation;
+  const account = installation && typeof installation === "object" ? (installation as Record<string, unknown>).account : undefined;
+  const installationId = installation && typeof installation === "object" ? (installation as Record<string, unknown>).id : undefined;
+  const accountGithubId = account && typeof account === "object" ? (account as Record<string, unknown>).id : undefined;
+  const sender = payload.sender;
+  const installerGithubId = sender && typeof sender === "object" ? (sender as Record<string, unknown>).id : undefined;
+  if (!['created', 'deleted', 'suspend', 'unsuspend'].includes(String(action)) || typeof installationId !== "number" || typeof accountGithubId !== "number") return undefined;
+  return { action: action as InstallationEvent["action"], installationId, accountGithubId, installerGithubId: typeof installerGithubId === "number" ? installerGithubId : undefined };
 }
 
 export function selectChangedMarkdownFiles(files: string[]): string[] {

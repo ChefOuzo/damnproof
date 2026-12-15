@@ -1,0 +1,4 @@
+# Local-only values. Copy to .dev.vars; never commit the copy.
+ENVIRONMENT=local
+GITHUB_APP_ID=replace-with-github-app-id
+GITHUB_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nreplace\n-----END PRIVATE KEY-----"

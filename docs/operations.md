@@ -37,16 +37,17 @@ Invoke-WebRequest https://damnproof-evaluator.thecanvaplug.workers.dev/health
 ## Deploy procedure
 
 1. Run `npm run check`, `npm run build`, and `git diff --check`.
-2. Review the exact Wrangler dry-run output for the Worker being changed:
+2. Run `scripts/verify-production-config.ps1 -Environment preview` and confirm required secret names are present before a live preview acceptance test.
+3. Review the exact Wrangler dry-run output for the Worker being changed:
 
    ```powershell
    npm --workspace @damnproof/cloud-api run build
    npm --workspace @damnproof/cloud-worker run build
    ```
 
-3. Deploy preview first and verify `/health`, `/ready`, webhook configuration behavior, logs, and the relevant queue consumer.
-4. Record the deployment ID and test result in the release note.
-5. Production deployment requires explicit owner approval for the exact Worker or Pages target.
+4. Deploy preview first and verify `/health`, `/ready`, webhook configuration behavior, logs, and the relevant queue consumer.
+5. Record the deployment ID and test result in the release note.
+6. Production deployment requires explicit owner approval for the exact Worker or Pages target.
 
 ## D1 backups and migrations
 
@@ -88,4 +89,4 @@ If a deployment causes incorrect checks, elevated errors, secret exposure, or ru
 5. Rotate any exposed GitHub, Stripe, model, or webhook credential at the provider, then update the Worker secret through the approved secret-management process.
 6. Re-run the acceptance checks and document the customer-visible impact.
 
-The hosted system is not ready for a private beta until real GitHub App credentials, tenant-authenticated result reads/deletes, webhook secrets, model consent, and live billing configuration have been tested in a controlled repository.
+The hosted system is not ready for a private beta until the required secret names are present on the intended Worker targets, GitHub App OAuth/setup binding and tenant-authenticated result reads/deletes work, webhook and billing events have been tested, and the real flawed-PR acceptance test passes in a controlled repository. Model consent is optional for the deterministic path but required before enabling model calls.

@@ -16,13 +16,14 @@ Review status: foundation review completed 2026-12-15. This is an engineering re
 
 ## Not yet verified or still required
 
-- GitHub App registration, webhook secret, App ID, and private key are not configured in this repository. The live PR acceptance test cannot pass until the owner supplies and configures those values.
-- The API now has fail-closed HMAC session verification plus tenant-scoped result list/delete routes, and the worker has redacted result persistence. A real identity/session issuer, account-to-installation binding, uninstall cleanup, and cross-tenant integration test are still required; the static preview does not claim to be authenticated.
+- The deployed production and preview Worker targets currently report zero configured secrets from Wrangler. The live PR acceptance test cannot pass until the owner configures the exact names in `docs/handoff/production-config.md`.
+- The API now has a fail-closed signed GitHub OAuth/session issuer, cookie or bearer verification, tenant-scoped result list/delete routes, installation setup binding, and uninstall handling. A real controlled identity flow and cross-tenant integration test still remain required; the static preview is not itself authenticated.
 - Stripe price IDs, production webhook secret, checkout flow, cancellation behavior, and plan-limit enforcement against real billing events still require controlled integration testing.
-- Model provider credentials and explicit per-tenant consent are not configured. The deterministic path remains the safe default.
+- Model provider credentials and explicit per-tenant consent are not configured or required for the deterministic acceptance fixture. The deterministic path remains the safe default.
 - The current in-memory API rate limiter is per Worker isolate, not a global account-wide limiter. It is a burst safeguard, not an abuse-prevention or quota system.
 - Deployment and rollback procedures are documented, but backup restoration and DLQ replay have not been exercised against customer data.
 - No independent penetration test, dependency remediation campaign, or formal privacy/legal review has been completed.
+- `npm audit --omit=dev` is clean. The full audit still reports development-tooling vulnerabilities through the direct `vitest` dependency (2 critical, 1 high, 3 moderate in the current lockfile); this does not affect the production Worker dependency set, but it remains a CI/toolchain remediation item tracked by Dependabot.
 
 ## Release gate
 

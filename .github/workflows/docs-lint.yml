@@ -1,0 +1,21 @@
+name: Documentation lint
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  markdown:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: DavidAnson/markdownlint-cli2-action@v19
+        with:
+          globs: "**/*.md"
+      - uses: errata-ai/vale-action@v2
+        with:
+          files: docs README.md SECURITY.md CONTRIBUTING.md CODE_OF_CONDUCT.md

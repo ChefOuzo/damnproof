@@ -1,0 +1,31 @@
+rules:
+  - id: damnproof-no-secret-logging
+    languages: [typescript, javascript]
+    message: Do not log credentials, raw webhook bodies, authorization headers, or provider tokens.
+    severity: ERROR
+    patterns:
+      - pattern-either:
+          - pattern: console.$METHOD(..., $SECRET, ...)
+          - pattern: $LOGGER.$METHOD(..., $SECRET, ...)
+      - metavariable-regex:
+          metavariable: $SECRET
+          regex: .*(secret|token|private.?key|authorization|rawBody|access_token).* 
+  - id: damnproof-no-hardcoded-credential
+    languages: [typescript, javascript]
+    message: Credentials must come from Worker bindings or a local test fixture.
+    severity: ERROR
+    patterns:
+      - pattern: $NAME = "..."
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i).*(secret|token|private.?key|api.?key|password).*
+  - id: damnproof-fetch-needs-boundary-review
+    languages: [typescript, javascript]
+    message: Review every outbound fetch for URL validation, bounded response/time, and an approved egress boundary.
+    severity: WARNING
+    pattern: fetch($URL, ...)
+    paths:
+      exclude:
+        - packages/github/src/client.ts
+        - packages/billing/src/stripe.ts
+        - apps/cloud-api/src/index.ts
