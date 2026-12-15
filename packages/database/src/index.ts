@@ -34,3 +34,12 @@ export async function ensureInstallation(db: D1Like, input: { id: string; tenant
 export async function ensureRepository(db: D1Like, input: { id: string; tenantId: string; installationId: string; githubRepositoryId: number; fullName: string; policyId: string }): Promise<void> {
   await db.prepare("INSERT OR IGNORE INTO repositories (id, tenant_id, installation_id, github_repo_id, full_name, policy_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(input.id, input.tenantId, input.installationId, String(input.githubRepositoryId), input.fullName, input.policyId, new Date().toISOString(), new Date().toISOString()).run();
 }
+
+export async function upsertBillingCustomer(db: D1Like, tenantId: string, stripeCustomerId: string): Promise<void> {
+  await db.prepare("INSERT INTO billing_customers (tenant_id, stripe_customer_id, created_at) VALUES (?, ?, ?) ON CONFLICT(tenant_id) DO UPDATE SET stripe_customer_id = excluded.stripe_customer_id").bind(tenantId, stripeCustomerId, new Date().toISOString()).run();
+}
+
+export async function upsertSubscription(db: D1Like, input: { id: string; tenantId: string; stripeSubscriptionId: string; plan: string; status: string; currentPeriodEnd?: string }): Promise<void> {
+  await db.prepare("INSERT INTO subscriptions (id, tenant_id, stripe_subscription_id, plan, status, current_period_end, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(stripe_subscription_id) DO UPDATE SET plan = excluded.plan, status = excluded.status, current_period_end = excluded.current_period_end, updated_at = excluded.updated_at").bind(input.id, input.tenantId, input.stripeSubscriptionId, input.plan, input.status, input.currentPeriodEnd ?? null, new Date().toISOString(), new Date().toISOString()).run();
+  await db.prepare("UPDATE accounts SET plan = ?, status = ?, updated_at = ? WHERE id = ?").bind(input.plan, input.status, new Date().toISOString(), input.tenantId).run();
+}
