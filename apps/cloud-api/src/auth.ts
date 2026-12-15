@@ -57,7 +57,9 @@ export function clearSessionCookie(): string {
 }
 
 export function stateCookie(name: string, token: string): string {
-  return `${name}=${encodeURIComponent(token)}; Max-Age=600; Path=/; HttpOnly; Secure; SameSite=Lax`;
+  // GitHub completes OAuth from a different site. Keep the signed state binding
+  // while allowing this short-lived HttpOnly cookie on the cross-site callback.
+  return `${name}=${encodeURIComponent(token)}; Max-Age=600; Path=/; HttpOnly; Secure; SameSite=None`;
 }
 
 export function sessionCookieName(): string { return SESSION_COOKIE; }

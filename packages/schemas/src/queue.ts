@@ -24,7 +24,8 @@ export function parseEvaluationJobMessage(value: unknown): EvaluationJobMessage 
   const limits = candidate.limits;
   if (candidate.schemaVersion !== 1 || typeof candidate.tenantId !== "string" || typeof candidate.installationId !== "string" || typeof candidate.repositoryId !== "string" || typeof candidate.githubRepository !== "string" || typeof candidate.pullRequestNumber !== "number" || !Number.isInteger(candidate.pullRequestNumber) || typeof candidate.commitSha !== "string" || typeof candidate.deliveryId !== "string" || !Array.isArray(candidate.changedFiles) || candidate.changedFiles.some((file) => typeof file !== "string") || typeof candidate.policyId !== "string" || typeof candidate.attempt !== "number" || !Number.isInteger(candidate.attempt) || !limits || typeof limits !== "object") return undefined;
   const numericLimits = limits as Record<string, unknown>;
-  if (!["maxFiles", "maxUrls", "maxDurationMs", "maxModelCalls"].every((key) => typeof numericLimits[key] === "number" && Number.isInteger(numericLimits[key]) && (numericLimits[key] as number) > 0)) return undefined;
+  if (!["maxFiles", "maxUrls", "maxDurationMs"].every((key) => typeof numericLimits[key] === "number" && Number.isInteger(numericLimits[key]) && (numericLimits[key] as number) > 0)) return undefined;
+  if (typeof numericLimits.maxModelCalls !== "number" || !Number.isInteger(numericLimits.maxModelCalls) || numericLimits.maxModelCalls < 0) return undefined;
   return {
     schemaVersion: 1,
     tenantId: candidate.tenantId,

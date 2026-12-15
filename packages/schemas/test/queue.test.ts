@@ -5,5 +5,6 @@ const valid = { schemaVersion: 1, tenantId: "tenant", installationId: "install",
 
 describe("queue message schema", () => {
   it("accepts the versioned message", () => expect(parseEvaluationJobMessage(valid)?.policyId).toBe("research-report"));
+  it("accepts the free-plan zero-model budget", () => expect(parseEvaluationJobMessage({ ...valid, limits: { ...valid.limits, maxModelCalls: 0 } })?.limits.maxModelCalls).toBe(0));
   it("rejects an invalid message", () => expect(parseEvaluationJobMessage({ ...valid, limits: { ...valid.limits, maxUrls: 0 } })).toBeUndefined());
 });

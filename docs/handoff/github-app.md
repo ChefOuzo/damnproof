@@ -14,9 +14,9 @@ The URLs below are the currently deployed Worker URLs; do not use the placeholde
 | Sign-in callback | `https://damnproof-api.thecanvaplug.workers.dev/auth/github/callback` |
 | App setup URL | `https://damnproof-api.thecanvaplug.workers.dev/auth/github/setup` |
 | Webhook URL | `https://damnproof-api.thecanvaplug.workers.dev/webhooks/github` |
-| App installation URL variable | `https://github.com/apps/<app-slug>/install` |
+| App installation URL variable | `https://github.com/apps/<app-slug>/installations/new` |
 
-`<app-slug>` is assigned by GitHub after App registration. Set the complete installation URL as `GITHUB_APP_INSTALL_URL`; it is not safe to guess the slug.
+`<app-slug>` is assigned by GitHub after App registration. Set the complete `/installations/new` URL as `GITHUB_APP_INSTALL_URL`; it is not safe to guess the slug or use the older `/install` path.
 
 For preview, use a separate GitHub App with its own App ID, private key, OAuth client credentials, webhook secret, and installation URL. A GitHub App has one webhook target, so setting the production App’s webhook to preview would divert production deliveries. The preview URLs are `https://damnproof-api-preview.thecanvaplug.workers.dev/auth/github/callback`, `https://damnproof-api-preview.thecanvaplug.workers.dev/auth/github/setup`, and `https://damnproof-api-preview.thecanvaplug.workers.dev/webhooks/github`.
 
@@ -30,7 +30,7 @@ Use these settings:
 - Callback URL for sign-in: the value of `GITHUB_OAUTH_REDIRECT_URI`, normally `https://damnproof-api.thecanvaplug.workers.dev/auth/github/callback`.
 - Webhook URL: `https://damnproof-api.thecanvaplug.workers.dev/webhooks/github`.
 - Webhook secret: generate a new high-entropy value and store it only as `GITHUB_WEBHOOK_SECRET`.
-- Subscribe to `Pull request` and `Installation` events. The evaluator needs `opened`, `reopened`, and `synchronize` pull-request actions; the installation event creates the pending binding and handles uninstall. `Installation repositories` may be enabled for future repository-selection UX, but the current code intentionally ignores that event and does not depend on it for authorization.
+- Subscribe to `Pull request` events. The evaluator needs `opened`, `reopened`, and `synchronize` pull-request actions. GitHub rejected `installation` as a selectable default event in the manifest for this App; the webhook parser still accepts installation lifecycle deliveries when GitHub emits them. `Installation repositories` is optional future repository-selection UX and is not required for authorization.
 
 ## Minimum permissions
 
@@ -39,7 +39,7 @@ Set repository permissions to:
 | Permission | Access | Why |
 | --- | --- | --- |
 | Contents | Read-only | Read changed Markdown at the pull-request head. |
-| Pull requests | Read-only | Read pull-request files and metadata. |
+| Pull requests | Read and write | Read pull-request files and metadata; required for GitHub’s pull-request comment publication path. |
 | Checks | Read and write | Create/update the single DamnProof Check Run. |
 | Issues | Read and write | Create/update the stable pull-request comment through the Issues API. |
 | Metadata | Read-only | Required by GitHub and automatically granted. |
@@ -58,6 +58,10 @@ The authenticated flow is intentionally two-step:
 Pull-request deliveries for an installation without an active account binding return `403 INSTALLATION_NOT_BOUND` and do not enqueue work. An uninstall marks the installation inactive; it does not delete stored results automatically.
 
 ## Secret commands
+
+### Automated bootstrap
+
+From the repository root, run `powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap-github-app.ps1`. It starts a localhost callback, opens a prefilled GitHub App manifest, and installs the returned App ID, private key, webhook secret, OAuth credentials, and non-secret API settings into the production and preview Workers. Complete the GitHub registration in the authenticated browser within one hour. The script never writes the returned private key or secret values to the repository or terminal output.
 
 Run from the repository root with the already authenticated local Wrangler CLI. Paste values interactively when Wrangler prompts; never put values in this repository, shell history, chat, or issue comments. Cloudflare documents that `wrangler secret put` creates/deploys a Worker version and that secret values are hidden from Wrangler/dashboard listings in [Workers secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
 

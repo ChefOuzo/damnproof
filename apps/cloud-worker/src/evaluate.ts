@@ -61,19 +61,21 @@ function limitResult(message: string): EvaluationResult {
 export async function processGithubQueueMessage(body: unknown, env: GithubJobEnv): Promise<void> {
   const message = parseEvaluationJobMessage(body);
   if (!message) throw new Error("INVALID_QUEUE_MESSAGE");
+  const db = env.DB as unknown as import("@damnproof/database").D1Like | undefined;
+  let leaseKey: string | undefined;
+  let leaseToken: string | undefined;
   const authenticator = new GithubAppAuthenticator({ appId: env.GITHUB_APP_ID ?? "", privateKeyPem: env.GITHUB_PRIVATE_KEY ?? "" });
   const token = env.githubToken ?? await authenticator.installationToken(Number(message.installationId.replace("gh-installation:", "")));
   const github = env.githubClient ?? new GithubApiClient();
   const result = await evaluateGithubJob(message, { github, token, fetcher: env.fetcher });
   if (env.DB) await persistEvaluation(env.DB as unknown as import("@damnproof/database").D1Like, { evaluationId: result.evaluationId, tenantId: message.tenantId, jobId: `job:${message.deliveryId}`, status: result.status, score: result.score, resultHash: await resultHash(result), metadataJson: JSON.stringify(result.metadata), findings: result.findings.map((finding) => ({ id: finding.id, category: finding.category, severity: finding.severity, file: finding.file, lineStart: finding.lineStart, lineEnd: finding.lineEnd, message: finding.message, remediation: finding.remediation, claimText: finding.claimText, evidenceJson: finding.evidence ? JSON.stringify(finding.evidence) : undefined })) });
-  const leaseKey = `${message.tenantId}:${message.githubRepository}:${message.pullRequestNumber}`;
-  const db = env.DB as unknown as import("@damnproof/database").D1Like | undefined;
-  const leaseToken = db ? await claimPublicationLease(db, leaseKey) : undefined;
+  leaseKey = `${message.tenantId}:${message.githubRepository}:${message.pullRequestNumber}`;
+  leaseToken = db ? await claimPublicationLease(db, leaseKey) : undefined;
   if (db && !leaseToken) throw new Error("PUBLICATION_LEASE_BUSY");
   try {
     await publishEvaluation(github, message.githubRepository, message.pullRequestNumber, message.commitSha, result, token);
   } finally {
-    if (db && leaseToken) await releasePublicationLease(db, leaseKey, leaseToken);
+    if (db && leaseKey && leaseToken) await releasePublicationLease(db, leaseKey, leaseToken);
   }
 }
 

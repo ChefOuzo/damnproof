@@ -28,7 +28,7 @@ Set these separately in each Worker environment:
 - API: `ENVIRONMENT`, `APP_ORIGIN`, `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_REDIRECT_URI`, `GITHUB_APP_INSTALL_URL`.
 - evaluator: `ENVIRONMENT`.
 
-Recommended production values are `APP_ORIGIN=https://damnproof.pages.dev`, `GITHUB_OAUTH_REDIRECT_URI=https://damnproof-api.thecanvaplug.workers.dev/auth/github/callback`, and `GITHUB_APP_INSTALL_URL=https://github.com/apps/<app-slug>/install`. Preview must use the preview callback and a separate preview App installation URL.
+Recommended production values are `APP_ORIGIN=https://damnproof.pages.dev`, `GITHUB_OAUTH_REDIRECT_URI=https://damnproof-api.thecanvaplug.workers.dev/auth/github/callback`, and `GITHUB_APP_INSTALL_URL=https://github.com/apps/<app-slug>/installations/new`. Preview must use the preview callback and a separate preview App installation URL.
 
 The production values must use the production API URLs. Preview values must use the preview API URLs and preview Stripe/GitHub configuration where separate resources are used.
 

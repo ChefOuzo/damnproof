@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import worker from "../src/index.js";
+import { issueSignedState, oauthStateCookieName, stateCookie } from "../src/auth.js";
 
 async function session(tenantId: string, secret: string, expiresAt = Math.floor(Date.now() / 1000) + 300): Promise<string> {
   const encode = (value: string) => btoa(value).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
@@ -27,5 +28,27 @@ describe("tenant result routes", () => {
     const env = { DB: db() as never, ENVIRONMENT: "test" };
     const response = await worker.fetch(new Request("https://api.example/v1/evaluations/eval_one", { method: "DELETE" }), env);
     expect(response.status).toBe(503);
+  });
+
+  it("accepts a valid OAuth callback when the signed state cookie binds to the signed state", async () => {
+    const secret = "oauth-secret";
+    const state = await issueSignedState("oauth-nonce", secret);
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("login/oauth/access_token")) return Response.json({ access_token: "github-access-token" });
+      return Response.json({ id: 12345 });
+    });
+    const response = await worker.fetch(new Request(`https://api.example/auth/github/callback?code=oauth-code&state=${state}`, { headers: { cookie: stateCookie(oauthStateCookieName(), state) } }), {
+      DB: db() as never,
+      ENVIRONMENT: "test",
+      AUTH_SESSION_SECRET: secret,
+      GITHUB_OAUTH_CLIENT_ID: "client-id",
+      GITHUB_OAUTH_CLIENT_SECRET: "client-secret",
+      GITHUB_OAUTH_REDIRECT_URI: "https://api.example/auth/github/callback"
+    });
+    fetchMock.mockRestore();
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toContain("/app/index.html");
+    expect(response.headers.get("set-cookie")).toContain("damnproof_session=");
   });
 });

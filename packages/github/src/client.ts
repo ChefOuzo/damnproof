@@ -48,7 +48,8 @@ export class GithubApiClient implements GitHubClient {
   }
 
   private async request<T = unknown>(path: string, method: string, token: string, body?: unknown): Promise<T> {
-    const response = await this.fetchImpl(`${this.apiBase}${path}`, { method, headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "x-github-api-version": "2022-11-28", "user-agent": "DamnProof/0.1" }, ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "x-github-api-version": "2022-11-28", "user-agent": "DamnProof/0.1", "content-type": "application/json" } }) });
+    const fetchImpl = this.fetchImpl;
+    const response = await fetchImpl.call(globalThis, `${this.apiBase}${path}`, { method, headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "x-github-api-version": "2022-11-28", "user-agent": "DamnProof/0.1" }, ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "x-github-api-version": "2022-11-28", "user-agent": "DamnProof/0.1", "content-type": "application/json" } }) });
     if (!response.ok) throw new Error(`GitHub API ${response.status}`);
     if (response.status === 204) return undefined as T;
     return await response.json() as T;
@@ -89,7 +90,8 @@ export class GithubAppAuthenticator {
   async installationToken(installationId: number): Promise<string> {
     if (!this.options.appId || !this.options.privateKeyPem) throw new Error("CONFIGURATION_REQUIRED: GitHub App credentials");
     const jwt = await this.createJwt();
-    const response = await (this.options.fetchImpl ?? fetch)(`https://api.github.com/app/installations/${installationId}/access_tokens`, { method: "POST", headers: { accept: "application/vnd.github+json", authorization: `Bearer ${jwt}`, "x-github-api-version": "2022-11-28", "user-agent": "DamnProof/0.1" } });
+    const fetchImpl = this.options.fetchImpl ?? fetch;
+    const response = await fetchImpl.call(globalThis, `https://api.github.com/app/installations/${installationId}/access_tokens`, { method: "POST", headers: { accept: "application/vnd.github+json", authorization: `Bearer ${jwt}`, "x-github-api-version": "2022-11-28", "user-agent": "DamnProof/0.1" } });
     if (!response.ok) throw new Error(`GitHub installation token HTTP ${response.status}`);
     const payload = await response.json() as { token?: string };
     if (!payload.token) throw new Error("GitHub installation token missing");
@@ -107,9 +109,37 @@ export class GithubAppAuthenticator {
 }
 
 function pemToDer(pem: string): ArrayBuffer {
-  const body = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
+  const match = pem.match(/-----BEGIN ([A-Z0-9 ]+)-----([\s\S]*?)-----END \1-----/);
+  if (!match) throw new Error("Invalid GitHub App private key PEM");
+  const body = match[2].replace(/\s/g, "");
   const binary = atob(body);
-  return Uint8Array.from(binary, (character) => character.charCodeAt(0)).buffer;
+  const der = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  if (match[1] === "PRIVATE KEY") return der.buffer as ArrayBuffer;
+  if (match[1] === "RSA PRIVATE KEY") return wrapPkcs1InPkcs8(der).buffer as ArrayBuffer;
+  throw new Error("Unsupported GitHub App private key PEM type");
+}
+
+function wrapPkcs1InPkcs8(pkcs1: Uint8Array): Uint8Array {
+  const algorithm = der(0x30, concat(der(0x06, Uint8Array.from([0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01])), der(0x05, new Uint8Array())));
+  return der(0x30, concat(der(0x02, Uint8Array.from([0])), algorithm, der(0x04, pkcs1)));
+}
+
+function der(tag: number, value: Uint8Array): Uint8Array {
+  return concat(Uint8Array.from([tag]), derLength(value.length), value);
+}
+
+function derLength(length: number): Uint8Array {
+  if (length < 0x80) return Uint8Array.from([length]);
+  const bytes: number[] = [];
+  for (let value = length; value > 0; value = Math.floor(value / 256)) bytes.unshift(value & 0xff);
+  return Uint8Array.from([0x80 | bytes.length, ...bytes]);
+}
+
+function concat(...parts: Uint8Array[]): Uint8Array {
+  const output = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  let offset = 0;
+  for (const part of parts) { output.set(part, offset); offset += part.length; }
+  return output;
 }
 
 function base64url(value: string | Uint8Array): string {

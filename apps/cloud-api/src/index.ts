@@ -78,8 +78,10 @@ async function handleGithubOAuthCallback(request: Request, env: ApiEnv): Promise
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
-  const cookieState = await verifySignedState(await cookieValue(request.headers.get("cookie"), oauthStateCookieName()), env.AUTH_SESSION_SECRET);
-  if (!code || !state || !cookieState || cookieState !== state || !await verifySignedState(state, env.AUTH_SESSION_SECRET)) return json({ error: "INVALID_OAUTH_STATE" }, 400);
+  const cookieStateToken = await cookieValue(request.headers.get("cookie"), oauthStateCookieName());
+  const cookieState = await verifySignedState(cookieStateToken, env.AUTH_SESSION_SECRET);
+  const stateValue = await verifySignedState(state ?? undefined, env.AUTH_SESSION_SECRET);
+  if (!code || !state || !cookieState || !stateValue || cookieState !== stateValue) return json({ error: "INVALID_OAUTH_STATE" }, 400);
   const tokenResponse = await fetch("https://github.com/login/oauth/access_token", { method: "POST", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify({ client_id: env.GITHUB_OAUTH_CLIENT_ID, client_secret: env.GITHUB_OAUTH_CLIENT_SECRET, code, redirect_uri: env.GITHUB_OAUTH_REDIRECT_URI }) });
   if (!tokenResponse.ok) return json({ error: "GITHUB_OAUTH_FAILED" }, 502);
   const token = await tokenResponse.json() as { access_token?: string };
@@ -217,7 +219,10 @@ async function handleGithubWebhook(request: Request, env: ApiEnv): Promise<Respo
   const db = env.DB as unknown as D1Like;
   const boundTenant = await findInstallationTenant(db, event.installationId);
   const accountTenant = boundTenant ? await findAccountByTenant(db, boundTenant) : null;
-  if (env.ENVIRONMENT !== "test" && (!boundTenant || !accountTenant || accountTenant.status !== "active")) return json({ error: "INSTALLATION_NOT_BOUND" }, 403);
+  if (env.ENVIRONMENT !== "test" && (!boundTenant || !accountTenant || accountTenant.status !== "active")) {
+    logger.warn("github_installation_not_bound", { installationId: event.installationId, repository: event.repository, deliveryId: event.deliveryId });
+    return json({ error: "INSTALLATION_NOT_BOUND" }, 403);
+  }
   const tenantId = boundTenant ?? `github-installation:${event.installationId}`;
   const installationId = `gh-installation:${event.installationId}`;
   const repositoryId = `gh-repository:${event.repositoryId}`;

@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { evaluationCommentMarker, publishEvaluation } from "../src/index.js";
+import { generateKeyPairSync } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
+import { GithubAppAuthenticator, evaluationCommentMarker, publishEvaluation } from "../src/index.js";
 import { parsePullRequestEvent, selectChangedMarkdownFiles, verifyGithubSignature } from "../src/webhooks.js";
 
 const payload = { action: "opened", installation: { id: 123 }, repository: { id: 456, full_name: "ChefOuzo/damnproof" }, pull_request: { number: 7, head: { sha: "abcdef1234567" } } };
@@ -31,5 +32,18 @@ describe("GitHub integration boundary", () => {
     };
     await publishEvaluation(client, "ChefOuzo/damnproof", 7, "abcdef1234567", { evaluationId: "eval", status: "pass", score: 100, findings: [], statistics: { filesChecked: 1, claimsChecked: 0, claimsSupported: 0, citationsChecked: 0, brokenCitations: 0, secretsFound: 0 }, metadata: { policyId: "research-report", policyVersion: "1", startedAt: "now", completedAt: "now" } }, "token");
     expect(calls).toEqual(["check", "update"]);
+  });
+
+  it("accepts the RSA PKCS#1 PEM returned by GitHub App registration", async () => {
+    const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs1", format: "pem" } });
+    let authorization = "";
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      authorization = String(new Headers(init?.headers).get("authorization"));
+      return new Response(JSON.stringify({ token: "installation-token" }), { status: 201, headers: { "content-type": "application/json" } });
+    });
+    const token = await new GithubAppAuthenticator({ appId: "6230502", privateKeyPem: privateKey, fetchImpl }).installationToken(193207740);
+    expect(token).toBe("installation-token");
+    expect(authorization.startsWith("Bearer ey")).toBe(true);
+    expect(fetchImpl).toHaveBeenCalledOnce();
   });
 });
