@@ -15,4 +15,11 @@ describe("host resolution egress guard", () => {
   it("fails closed when DNS is unavailable", async () => {
     expect(await isUnsafeResolvedHost("example.test", async () => { throw new Error("offline"); })).toBe(true);
   });
+  it("invokes the Worker fetch binding with globalThis", async () => {
+    const fetchWithBinding = function(this: unknown) {
+      expect(this).toBe(globalThis);
+      return Promise.resolve(new Response(JSON.stringify({ Answer: [{ data: "93.184.216.34" }] }), { status: 200 }));
+    } as typeof fetch;
+    expect(await isUnsafeResolvedHost("example.test", fetchWithBinding)).toBe(false);
+  });
 });

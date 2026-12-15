@@ -17,7 +17,7 @@ async function query(hostname: string, type: "A" | "AAAA", fetchImpl: typeof fet
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 1_500);
   try {
-    const response = await fetchImpl(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(hostname)}&type=${type}`, { headers: { accept: "application/dns-json" }, signal: controller.signal });
+    const response = await fetchImpl.call(globalThis, `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(hostname)}&type=${type}`, { headers: { accept: "application/dns-json" }, signal: controller.signal });
     if (!response.ok) throw new Error("DNS lookup failed");
     const payload = await response.json() as DnsAnswer;
     return (payload.Answer ?? []).map((answer) => answer.data).filter((value): value is string => typeof value === "string");
