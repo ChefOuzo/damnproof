@@ -1,6 +1,7 @@
 import { parseEvaluationJobMessage } from "@damnproof/schemas";
+import { processGithubQueueMessage } from "./evaluate.js";
 
-type WorkerEnv = { ENVIRONMENT: string };
+type WorkerEnv = { ENVIRONMENT: string; GITHUB_APP_ID?: string; GITHUB_PRIVATE_KEY?: string };
 type QueueMessage = { body: unknown; ack(): void; retry(): void };
 type QueueBatch = { queue: string; messages: QueueMessage[] };
 
@@ -19,8 +20,15 @@ export default {
         message.ack();
         continue;
       }
-      console.log(JSON.stringify({ event: "queue_job_received", queue: batch.queue, environment: env.ENVIRONMENT, tenantId: job.tenantId, repositoryId: job.repositoryId, commitSha: job.commitSha, attempt: job.attempt }));
-      message.ack();
+      try {
+        await processGithubQueueMessage(job, env);
+        console.log(JSON.stringify({ event: "queue_job_completed", queue: batch.queue, environment: env.ENVIRONMENT, tenantId: job.tenantId, repositoryId: job.repositoryId, commitSha: job.commitSha, attempt: job.attempt }));
+        message.ack();
+      } catch (error) {
+        console.error(JSON.stringify({ event: "queue_job_failed", queue: batch.queue, environment: env.ENVIRONMENT, tenantId: job.tenantId, repositoryId: job.repositoryId, commitSha: job.commitSha, attempt: job.attempt, error: error instanceof Error ? error.message : "unknown" }));
+        if (job.attempt < 3) message.retry();
+        else message.ack();
+      }
     }
   }
 };

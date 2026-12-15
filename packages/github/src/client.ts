@@ -1,0 +1,116 @@
+import type { EvaluationResult } from "@damnproof/core";
+
+export type PullRequestFile = { filename: string; status: string; sha?: string };
+export type CheckRunInput = { name: string; headSha: string; conclusion: "success" | "failure" | "neutral"; title: string; summary: string };
+export type Comment = { id: number; body?: string };
+type CheckRun = { id: number; name?: string };
+
+export interface GitHubClient {
+  listPullRequestFiles(repository: string, pullRequestNumber: number, token: string): Promise<PullRequestFile[]>;
+  getFile(repository: string, path: string, ref: string, token: string): Promise<string>;
+  upsertCheckRun(repository: string, input: CheckRunInput, token: string): Promise<void>;
+  listIssueComments(repository: string, pullRequestNumber: number, token: string): Promise<Comment[]>;
+  updateIssueComment(repository: string, commentId: number, body: string, token: string): Promise<void>;
+  createIssueComment(repository: string, pullRequestNumber: number, body: string, token: string): Promise<void>;
+}
+
+export class GithubApiClient implements GitHubClient {
+  constructor(private readonly fetchImpl: typeof fetch = fetch, private readonly apiBase = "https://api.github.com") {}
+
+  async listPullRequestFiles(repository: string, pullRequestNumber: number, token: string): Promise<PullRequestFile[]> {
+    return this.request<PullRequestFile[]>(`/repos/${repository}/pulls/${pullRequestNumber}/files?per_page=100`, "GET", token);
+  }
+
+  async getFile(repository: string, path: string, ref: string, token: string): Promise<string> {
+    const value = await this.request<{ content?: string; encoding?: string }>(`/repos/${repository}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`, "GET", token);
+    if (value.encoding !== "base64" || typeof value.content !== "string") throw new Error("GitHub file response is not base64 content");
+    return decodeBase64(value.content);
+  }
+
+  async upsertCheckRun(repository: string, input: CheckRunInput, token: string): Promise<void> {
+    const existing = await this.request<{ check_runs?: CheckRun[] }>(`/repos/${repository}/commits/${encodeURIComponent(input.headSha)}/check-runs?per_page=100`, "GET", token);
+    const body = { name: input.name, head_sha: input.headSha, status: "completed", conclusion: input.conclusion, output: { title: input.title, summary: input.summary } };
+    const run = existing.check_runs?.find((item) => item.name === input.name);
+    if (run) await this.request(`/repos/${repository}/check-runs/${run.id}`, "PATCH", token, body);
+    else await this.request(`/repos/${repository}/check-runs`, "POST", token, body);
+  }
+
+  async listIssueComments(repository: string, pullRequestNumber: number, token: string): Promise<Comment[]> {
+    return this.request<Comment[]>(`/repos/${repository}/issues/${pullRequestNumber}/comments?per_page=100`, "GET", token);
+  }
+
+  async updateIssueComment(repository: string, commentId: number, body: string, token: string): Promise<void> {
+    await this.request(`/repos/${repository}/issues/comments/${commentId}`, "PATCH", token, { body });
+  }
+
+  async createIssueComment(repository: string, pullRequestNumber: number, body: string, token: string): Promise<void> {
+    await this.request(`/repos/${repository}/issues/${pullRequestNumber}/comments`, "POST", token, { body });
+  }
+
+  private async request<T = unknown>(path: string, method: string, token: string, body?: unknown): Promise<T> {
+    const response = await this.fetchImpl(`${this.apiBase}${path}`, { method, headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "x-github-api-version": "2022-11-28", "user-agent": "DamnProof/0.1" }, ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "x-github-api-version": "2022-11-28", "user-agent": "DamnProof/0.1", "content-type": "application/json" } }) });
+    if (!response.ok) throw new Error(`GitHub API ${response.status}`);
+    if (response.status === 204) return undefined as T;
+    return await response.json() as T;
+  }
+}
+
+export function decodeBase64(value: string): string {
+  const normalized = value.replace(/\s+/g, "");
+  const binary = atob(normalized);
+  return new TextDecoder().decode(Uint8Array.from(binary, (character) => character.charCodeAt(0)));
+}
+
+export function evaluationCommentMarker(repository: string, pullRequestNumber: number): string {
+  return `<!-- damnproof:evaluation:${repository}:${pullRequestNumber} -->`;
+}
+
+export async function publishEvaluation(client: GitHubClient, repository: string, pullRequestNumber: number, commitSha: string, result: EvaluationResult, token: string): Promise<void> {
+  const conclusion = result.status === "pass" ? "success" : result.status === "warn" ? "neutral" : "failure";
+  const summary = result.findings.length === 0 ? "No evidence problems were found." : result.findings.map((finding) => `- **${finding.severity.toUpperCase()}** ${finding.file}:${finding.lineStart ?? "?"} — ${finding.message}`).join("\n");
+  await client.upsertCheckRun(repository, { name: "DamnProof", headSha: commitSha, conclusion, title: `DamnProof ${result.status.toUpperCase()}`, summary }, token);
+  const marker = evaluationCommentMarker(repository, pullRequestNumber);
+  const body = `${marker}\n## DamnProof ${result.status.toUpperCase()}\n\n${summary}\n\nDamnProof flags evidence gaps; it does not guarantee truth.`;
+  const comments = await client.listIssueComments(repository, pullRequestNumber, token);
+  const existing = comments.find((comment) => comment.body?.includes(marker));
+  if (existing) await client.updateIssueComment(repository, existing.id, body, token);
+  else await client.createIssueComment(repository, pullRequestNumber, body, token);
+}
+
+export type GithubAppAuthOptions = { appId: string; privateKeyPem: string; fetchImpl?: typeof fetch; now?: () => number };
+
+export class GithubAppAuthenticator {
+  constructor(private readonly options: GithubAppAuthOptions) {}
+
+  async installationToken(installationId: number): Promise<string> {
+    if (!this.options.appId || !this.options.privateKeyPem) throw new Error("CONFIGURATION_REQUIRED: GitHub App credentials");
+    const jwt = await this.createJwt();
+    const response = await (this.options.fetchImpl ?? fetch)(`https://api.github.com/app/installations/${installationId}/access_tokens`, { method: "POST", headers: { accept: "application/vnd.github+json", authorization: `Bearer ${jwt}`, "x-github-api-version": "2022-11-28", "user-agent": "DamnProof/0.1" } });
+    if (!response.ok) throw new Error(`GitHub installation token HTTP ${response.status}`);
+    const payload = await response.json() as { token?: string };
+    if (!payload.token) throw new Error("GitHub installation token missing");
+    return payload.token;
+  }
+
+  private async createJwt(): Promise<string> {
+    const now = Math.floor((this.options.now ?? (() => Date.now()))() / 1000);
+    const header = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+    const payload = base64url(JSON.stringify({ iat: now - 60, exp: now + 540, iss: this.options.appId }));
+    const key = await globalThis.crypto.subtle.importKey("pkcs8", pemToDer(this.options.privateKeyPem), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+    const signature = await globalThis.crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(`${header}.${payload}`));
+    return `${header}.${payload}.${base64url(new Uint8Array(signature))}`;
+  }
+}
+
+function pemToDer(pem: string): ArrayBuffer {
+  const body = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
+  const binary = atob(body);
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0)).buffer;
+}
+
+function base64url(value: string | Uint8Array): string {
+  let binary = typeof value === "string" ? value : String.fromCharCode(...value);
+  if (typeof value === "string") binary = btoa(value);
+  else binary = btoa(binary);
+  return binary.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}

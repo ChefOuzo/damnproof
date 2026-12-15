@@ -1,6 +1,8 @@
-import { healthCheck, type D1Like } from "@damnproof/database";
+import { claimIdempotencyKey, ensureInstallation, ensureRepository, healthCheck, insertJob, type D1Like } from "@damnproof/database";
+import { parsePullRequestEvent, verifyGithubSignature } from "@damnproof/github";
+import type { EvaluationJobMessage } from "@damnproof/schemas";
 
-export type ApiEnv = { DB: D1Database; ENVIRONMENT: string };
+export type ApiEnv = { DB: D1Database; EVALUATIONS?: Queue; ENVIRONMENT: string; GITHUB_WEBHOOK_SECRET?: string };
 
 export default {
   async fetch(request: Request, env: ApiEnv): Promise<Response> {
@@ -13,6 +15,7 @@ export default {
         const ready = await healthCheck(env.DB as unknown as D1Like);
         return json({ status: ready ? "ready" : "not_ready", requestId }, ready ? 200 : 503);
       }
+      if (url.pathname === "/webhooks/github" && request.method === "POST") return await handleGithubWebhook(request, env);
       if (url.pathname === "/v1/jobs") return json({ error: "GITHUB_APP_NOT_ENABLED", message: "Job creation is enabled in the GitHub integration phase." }, 501, requestId);
       return json({ error: "NOT_FOUND", requestId }, 404);
     } catch {
@@ -24,6 +27,52 @@ export default {
 
 function json(body: Record<string, unknown>, status = 200, requestId?: string): Response {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders(), "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...(requestId ? { "x-request-id": requestId } : {}) } });
+}
+
+async function handleGithubWebhook(request: Request, env: ApiEnv): Promise<Response> {
+  if (!env.GITHUB_WEBHOOK_SECRET) return json({ error: "CONFIGURATION_REQUIRED", missing: "GITHUB_WEBHOOK_SECRET" }, 503);
+  if (!env.EVALUATIONS) return json({ error: "CONFIGURATION_REQUIRED", missing: "EVALUATIONS" }, 503);
+  const rawBody = await readBoundedBody(request, 2_000_000);
+  if (rawBody === undefined) return json({ error: "PAYLOAD_TOO_LARGE" }, 413);
+  const valid = await verifyGithubSignature(rawBody, request.headers.get("x-hub-signature-256"), env.GITHUB_WEBHOOK_SECRET);
+  if (!valid) return json({ error: "INVALID_SIGNATURE" }, 401);
+  let payload: unknown;
+  try { payload = JSON.parse(rawBody); } catch { return json({ error: "INVALID_JSON" }, 400); }
+  const event = parsePullRequestEvent(request.headers.get("x-github-event"), request.headers.get("x-github-delivery"), payload);
+  if (!event) return json({ ignored: true }, 202);
+
+  const tenantId = `github-installation:${event.installationId}`;
+  const deliveryKey = `github:delivery:${event.deliveryId}`;
+  const commitKey = `github:commit:${event.repository}:${event.pullRequestNumber}:${event.commitSha}`;
+  if (!await claimIdempotencyKey(env.DB as unknown as D1Like, tenantId, deliveryKey) || !await claimIdempotencyKey(env.DB as unknown as D1Like, tenantId, commitKey)) return json({ duplicate: true }, 202);
+
+  const installationId = `gh-installation:${event.installationId}`;
+  const repositoryId = `gh-repository:${event.repositoryId}`;
+  await ensureInstallation(env.DB as unknown as D1Like, { id: installationId, tenantId, githubInstallationId: event.installationId });
+  await ensureRepository(env.DB as unknown as D1Like, { id: repositoryId, tenantId, installationId, githubRepositoryId: event.repositoryId, fullName: event.repository, policyId: "research-report" });
+  const message: EvaluationJobMessage = { schemaVersion: 1, tenantId, installationId, repositoryId, githubRepository: event.repository, pullRequestNumber: event.pullRequestNumber, commitSha: event.commitSha, deliveryId: event.deliveryId, changedFiles: [], policyId: "research-report", attempt: 0, limits: { maxFiles: 20, maxUrls: 50, maxDurationMs: 60_000, maxModelCalls: 5 } };
+  await insertJob(env.DB as unknown as D1Like, { id: `job:${event.deliveryId}`, tenantId, repositoryId, deliveryId: event.deliveryId, commitSha: event.commitSha, payloadJson: JSON.stringify(message) });
+  await env.EVALUATIONS.send(message);
+  return json({ accepted: true, deliveryId: event.deliveryId }, 202);
+}
+
+async function readBoundedBody(request: Request, maxBytes: number): Promise<string | undefined> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  const chunks: string[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const next = await reader.read();
+      if (next.done) break;
+      size += next.value.byteLength;
+      if (size > maxBytes) { await reader.cancel(); return undefined; }
+      chunks.push(decoder.decode(next.value, { stream: true }));
+    }
+    chunks.push(decoder.decode());
+    return chunks.join("");
+  } finally { reader.releaseLock(); }
 }
 
 function corsHeaders(): Record<string, string> {
