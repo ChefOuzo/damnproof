@@ -91,6 +91,10 @@ export type FetchOutcome = {
   status: number;
   contentType?: string;
   body?: string;
+  excerpt?: string;
+  contentHash?: string;
+  retrievedAt?: string;
+  redirects?: number;
   error?: string;
 };
 
@@ -98,8 +102,39 @@ export interface CitationFetcher {
   fetch(url: string): Promise<FetchOutcome>;
 }
 
+export type ClaimEvaluationInput = {
+  claimText: string;
+  sourceUrl?: string;
+  evidenceExcerpt: string;
+  evidenceRetrievedAt?: string;
+};
+
+export type ClaimVerdict = "supported" | "partial" | "unsupported" | "uncertain";
+
+export type ClaimEvaluation = {
+  verdict: ClaimVerdict;
+  confidence: number;
+  reason: string;
+  evidenceExcerpt: string;
+};
+
+export interface ModelProvider {
+  name: string;
+  evaluateClaim(input: ClaimEvaluationInput): Promise<ClaimEvaluation>;
+}
+
+export type ModelBudget = {
+  maxCalls: number;
+  maxInputCharacters?: number;
+  callsUsed: number;
+  inputCharactersUsed: number;
+};
+
 export type EvaluateOptions = {
   fetcher?: CitationFetcher;
+  provider?: ModelProvider;
+  providerConsent?: boolean;
+  modelBudget?: ModelBudget;
   now?: () => Date;
   repository?: string;
   commitSha?: string;

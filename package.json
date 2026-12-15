@@ -5,9 +5,9 @@
   "description": "Open-source evidence linting for AI-generated Markdown research reports.",
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
-    "build": "npm --workspace @damnproof/core run build && npm --workspace @damnproof/cli run build",
+    "build": "npm --workspace @damnproof/core run build && npm --workspace @damnproof/providers run build && npm --workspace @damnproof/evidence run build && npm --workspace @damnproof/cli run build",
     "check": "npm run typecheck && npm test",
-    "typecheck": "npm --workspace @damnproof/core run typecheck && npm --workspace @damnproof/core run build && npm --workspace @damnproof/cli run typecheck",
+    "typecheck": "npm --workspace @damnproof/core run typecheck && npm --workspace @damnproof/core run build && npm --workspace @damnproof/providers run typecheck && npm --workspace @damnproof/providers run build && npm --workspace @damnproof/evidence run typecheck && npm --workspace @damnproof/cli run typecheck",
     "test": "npm test --workspaces --if-present",
     "demo": "npm --workspace @damnproof/cli run dev -- check ../../examples/reports/flawed-report.md --format terminal --offline",
     "pages:deploy": "wrangler.cmd pages deploy apps/web --project-name damnproof"

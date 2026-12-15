@@ -161,3 +161,12 @@ export function duplicateCitationFindings(file: string, citations: Citation[], e
   }
   return findings;
 }
+
+export function redactPotentialSecrets(value: string): string {
+  let redacted = value;
+  for (const pattern of SECRET_PATTERNS) {
+    redacted = redacted.replace(pattern, "[REDACTED]");
+    pattern.lastIndex = 0;
+  }
+  return redacted;
+}
