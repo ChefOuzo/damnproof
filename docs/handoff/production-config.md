@@ -7,6 +7,8 @@ The current deployed Worker targets are:
 - evaluator production: `damnproof-evaluator`
 - evaluator preview: `damnproof-evaluator-preview`
 
+The API and evaluator are separate trust boundaries. Put webhook/session/Stripe secrets on the API, and put only the GitHub App token-minting credentials on the evaluator. The walkthrough’s instruction to put App ID/private key on the API would leave the evaluator unable to process jobs and would widen the API’s secret surface unnecessarily.
+
 ## Required secret names
 
 | Worker | Production and preview names | Purpose |
@@ -25,6 +27,8 @@ Set these separately in each Worker environment:
 
 - API: `ENVIRONMENT`, `APP_ORIGIN`, `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_REDIRECT_URI`, `GITHUB_APP_INSTALL_URL`.
 - evaluator: `ENVIRONMENT`.
+
+Recommended production values are `APP_ORIGIN=https://damnproof.pages.dev`, `GITHUB_OAUTH_REDIRECT_URI=https://damnproof-api.thecanvaplug.workers.dev/auth/github/callback`, and `GITHUB_APP_INSTALL_URL=https://github.com/apps/<app-slug>/install`. Preview must use the preview callback and a separate preview App installation URL.
 
 The production values must use the production API URLs. Preview values must use the preview API URLs and preview Stripe/GitHub configuration where separate resources are used.
 

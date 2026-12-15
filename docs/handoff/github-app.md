@@ -2,6 +2,24 @@
 
 This is the exact setup required before the hosted GitHub path can accept customer traffic. Create one App for DamnProof and use separate preview and production webhook secrets if both environments are used.
 
+## Corrections to the walkthrough
+
+The GitHub App ID and private key belong to the evaluator Worker, not the API Worker. The evaluator is the only service that mints installation access tokens. The API receives and authenticates webhooks, owns browser sessions, and calls Stripe.
+
+The URLs below are the currently deployed Worker URLs; do not use the placeholder `damnproof-api.your-subdomain.workers.dev` values from the walkthrough:
+
+| Setting | Production value |
+| --- | --- |
+| Homepage | `https://damnproof.pages.dev` |
+| Sign-in callback | `https://damnproof-api.thecanvaplug.workers.dev/auth/github/callback` |
+| App setup URL | `https://damnproof-api.thecanvaplug.workers.dev/auth/github/setup` |
+| Webhook URL | `https://damnproof-api.thecanvaplug.workers.dev/webhooks/github` |
+| App installation URL variable | `https://github.com/apps/<app-slug>/install` |
+
+`<app-slug>` is assigned by GitHub after App registration. Set the complete installation URL as `GITHUB_APP_INSTALL_URL`; it is not safe to guess the slug.
+
+For preview, use a separate GitHub App with its own App ID, private key, OAuth client credentials, webhook secret, and installation URL. A GitHub App has one webhook target, so setting the production App’s webhook to preview would divert production deliveries. The preview URLs are `https://damnproof-api-preview.thecanvaplug.workers.dev/auth/github/callback`, `https://damnproof-api-preview.thecanvaplug.workers.dev/auth/github/setup`, and `https://damnproof-api-preview.thecanvaplug.workers.dev/webhooks/github`.
+
 ## App registration
 
 Use these settings:
@@ -12,7 +30,7 @@ Use these settings:
 - Callback URL for sign-in: the value of `GITHUB_OAUTH_REDIRECT_URI`, normally `https://damnproof-api.thecanvaplug.workers.dev/auth/github/callback`.
 - Webhook URL: `https://damnproof-api.thecanvaplug.workers.dev/webhooks/github`.
 - Webhook secret: generate a new high-entropy value and store it only as `GITHUB_WEBHOOK_SECRET`.
-- Subscribe to `Pull request` and `Installation` events. The evaluator needs `opened`, `reopened`, and `synchronize` pull-request actions; the installation event creates the pending binding and handles uninstall.
+- Subscribe to `Pull request` and `Installation` events. The evaluator needs `opened`, `reopened`, and `synchronize` pull-request actions; the installation event creates the pending binding and handles uninstall. `Installation repositories` may be enabled for future repository-selection UX, but the current code intentionally ignores that event and does not depend on it for authorization.
 
 ## Minimum permissions
 
@@ -63,7 +81,9 @@ wrangler.cmd secret put GITHUB_APP_ID --config apps/cloud-worker/wrangler.jsonc
 wrangler.cmd secret put GITHUB_PRIVATE_KEY --config apps/cloud-worker/wrangler.jsonc
 ```
 
-The same names can be set on preview with `--env preview`. `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_REDIRECT_URI`, `GITHUB_APP_INSTALL_URL`, and `APP_ORIGIN` are non-secret configuration and should be set as Worker variables in the matching environment. If the dashboard is not available, `wrangler secret put` is acceptable for these values too, but keep the same names.
+Do not put `GITHUB_APP_ID` or `GITHUB_PRIVATE_KEY` on `damnproof-api`; those names are required by `damnproof-evaluator`.
+
+The same secret names can be set on preview with `--env preview`, but use the preview App/Stripe resources. `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_REDIRECT_URI`, `GITHUB_APP_INSTALL_URL`, and `APP_ORIGIN` are non-secret configuration and should be set as Worker variables in the matching environment. If the dashboard is not available, `wrangler secret put` is acceptable for these values too, but keep the same names. `GITHUB_OAUTH_CLIENT_ID` is the GitHub App client ID; `GITHUB_OAUTH_CLIENT_SECRET` is that App’s OAuth client secret.
 
 Verify names only:
 
