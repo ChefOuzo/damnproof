@@ -2,14 +2,21 @@ import { claimIdempotencyKey, ensureInstallation, ensureRepository, healthCheck,
 import { parseStripeEvent, verifyStripeSignature, type StripeEvent } from "@damnproof/billing";
 import { parsePullRequestEvent, verifyGithubSignature } from "@damnproof/github";
 import type { EvaluationJobMessage } from "@damnproof/schemas";
+import { SlidingWindowRateLimiter, StructuredLogger } from "@damnproof/ops";
 
 export type ApiEnv = { DB: D1Database; EVALUATIONS?: Queue; ENVIRONMENT: string; GITHUB_WEBHOOK_SECRET?: string; STRIPE_WEBHOOK_SECRET?: string };
+const requestLimiter = new SlidingWindowRateLimiter({ maxRequests: 120, windowMs: 60_000, maxKeys: 10_000 });
+const logger = new StructuredLogger({ service: "damnproof-api" });
 
 export default {
   async fetch(request: Request, env: ApiEnv): Promise<Response> {
     const requestId = globalThis.crypto.randomUUID();
     const url = new URL(request.url);
     try {
+      if (!['/health', '/ready'].includes(url.pathname)) {
+        const decision = requestLimiter.allow(request.headers.get("cf-connecting-ip") ?? request.headers.get("x-forwarded-for") ?? "unknown");
+        if (!decision.allowed) return json({ error: "RATE_LIMITED", retryAfterSeconds: decision.retryAfterSeconds, requestId }, 429);
+      }
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders() });
       if (url.pathname === "/health" && request.method === "GET") return json({ status: "ok", service: "damnproof-api", environment: env.ENVIRONMENT, requestId });
       if (url.pathname === "/ready" && request.method === "GET") {
@@ -21,7 +28,7 @@ export default {
       if (url.pathname === "/v1/jobs") return json({ error: "GITHUB_APP_NOT_ENABLED", message: "Job creation is enabled in the GitHub integration phase." }, 501, requestId);
       return json({ error: "NOT_FOUND", requestId }, 404);
     } catch {
-      console.log(JSON.stringify({ event: "request_error", requestId, route: url.pathname, environment: env.ENVIRONMENT }));
+      logger.error("request_error", { requestId, route: url.pathname, environment: env.ENVIRONMENT });
       return json({ error: "INTERNAL_ERROR", requestId }, 500);
     }
   }

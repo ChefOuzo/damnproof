@@ -3,6 +3,7 @@
   "name": "damnproof-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-25",
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
   "vars": { "ENVIRONMENT": "production" },
   "d1_databases": [{ "binding": "DB", "database_name": "damnproof", "database_id": "ed12bdc0-34b3-486b-859a-0fe0c37f0034", "migrations_dir": "../../migrations" }],
   "queues": { "producers": [{ "binding": "EVALUATIONS", "queue": "damnproof-evaluations" }] },

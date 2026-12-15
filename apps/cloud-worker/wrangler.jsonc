@@ -4,12 +4,13 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-11-25",
   "vars": { "ENVIRONMENT": "production" },
-  "queues": { "consumers": [{ "queue": "damnproof-evaluations", "max_batch_size": 10, "max_batch_timeout": 30 }] },
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "queues": { "consumers": [{ "queue": "damnproof-evaluations", "max_batch_size": 10, "max_batch_timeout": 30, "max_retries": 3, "dead_letter_queue": "damnproof-evaluations-dlq" }] },
   "env": {
     "preview": {
       "name": "damnproof-evaluator-preview",
       "vars": { "ENVIRONMENT": "preview" },
-      "queues": { "consumers": [{ "queue": "damnproof-evaluations-preview", "max_batch_size": 10, "max_batch_timeout": 30 }] }
+      "queues": { "consumers": [{ "queue": "damnproof-evaluations-preview", "max_batch_size": 10, "max_batch_timeout": 30, "max_retries": 3, "dead_letter_queue": "damnproof-evaluations-preview-dlq" }] }
     }
   }
 }

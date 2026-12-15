@@ -1,9 +1,11 @@
 import { parseEvaluationJobMessage } from "@damnproof/schemas";
 import { processGithubQueueMessage } from "./evaluate.js";
+import { StructuredLogger } from "@damnproof/ops";
 
 type WorkerEnv = { ENVIRONMENT: string; GITHUB_APP_ID?: string; GITHUB_PRIVATE_KEY?: string };
 type QueueMessage = { body: unknown; ack(): void; retry(): void };
 type QueueBatch = { queue: string; messages: QueueMessage[] };
+const logger = new StructuredLogger({ service: "damnproof-evaluator" });
 
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
@@ -16,16 +18,16 @@ export default {
     for (const message of batch.messages) {
       const job = parseEvaluationJobMessage(message.body);
       if (!job) {
-        console.error(JSON.stringify({ event: "queue_invalid_message", queue: batch.queue, environment: env.ENVIRONMENT }));
-        message.ack();
+        logger.error("queue_invalid_message", { queue: batch.queue, environment: env.ENVIRONMENT });
+        message.retry();
         continue;
       }
       try {
         await processGithubQueueMessage(job, env);
-        console.log(JSON.stringify({ event: "queue_job_completed", queue: batch.queue, environment: env.ENVIRONMENT, tenantId: job.tenantId, repositoryId: job.repositoryId, commitSha: job.commitSha, attempt: job.attempt }));
+        logger.info("queue_job_completed", { queue: batch.queue, environment: env.ENVIRONMENT, tenantId: job.tenantId, repositoryId: job.repositoryId, commitSha: job.commitSha, attempt: job.attempt });
         message.ack();
       } catch (error) {
-        console.error(JSON.stringify({ event: "queue_job_failed", queue: batch.queue, environment: env.ENVIRONMENT, tenantId: job.tenantId, repositoryId: job.repositoryId, commitSha: job.commitSha, attempt: job.attempt, error: error instanceof Error ? error.message : "unknown" }));
+        logger.error("queue_job_failed", { queue: batch.queue, environment: env.ENVIRONMENT, tenantId: job.tenantId, repositoryId: job.repositoryId, commitSha: job.commitSha, attempt: job.attempt, errorType: error instanceof Error ? error.name : "unknown" });
         if (job.attempt < 3) message.retry();
         else message.ack();
       }
