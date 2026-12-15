@@ -1,0 +1,8 @@
+{
+  "name": "@damnproof/cloud-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "typecheck": "tsc -p tsconfig.json --noEmit", "build": "wrangler.cmd deploy --dry-run --config wrangler.jsonc", "test": "vitest run" },
+  "dependencies": { "@damnproof/database": "0.1.0", "@damnproof/schemas": "0.1.0" }
+}

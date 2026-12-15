@@ -1,0 +1,17 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "damnproof-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-25",
+  "vars": { "ENVIRONMENT": "production" },
+  "d1_databases": [{ "binding": "DB", "database_name": "damnproof", "database_id": "ed12bdc0-34b3-486b-859a-0fe0c37f0034", "migrations_dir": "../../migrations" }],
+  "queues": { "producers": [{ "binding": "EVALUATIONS", "queue": "damnproof-evaluations" }] },
+  "env": {
+    "preview": {
+      "name": "damnproof-api-preview",
+      "vars": { "ENVIRONMENT": "preview" },
+      "d1_databases": [{ "binding": "DB", "database_name": "damnproof-preview", "database_id": "9d4f0058-c9b9-4161-be94-9ee9564145a7", "migrations_dir": "../../migrations" }],
+      "queues": { "producers": [{ "binding": "EVALUATIONS", "queue": "damnproof-evaluations-preview" }] }
+    }
+  }
+}

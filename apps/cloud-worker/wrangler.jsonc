@@ -1,0 +1,15 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "damnproof-evaluator",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-25",
+  "vars": { "ENVIRONMENT": "production" },
+  "queues": { "consumers": [{ "queue": "damnproof-evaluations", "max_batch_size": 10, "max_batch_timeout": 30 }] },
+  "env": {
+    "preview": {
+      "name": "damnproof-evaluator-preview",
+      "vars": { "ENVIRONMENT": "preview" },
+      "queues": { "consumers": [{ "queue": "damnproof-evaluations-preview", "max_batch_size": 10, "max_batch_timeout": 30 }] }
+    }
+  }
+}
