@@ -42,6 +42,6 @@ Stage A remains `BLOCKED` for the following reasons:
 - The local vertical slice now covers signed webhook → durable job → queue message → worker → Check Run/comment, but a real Cloudflare queue/D1 concurrency test and controlled GitHub App run remain unavailable without registered credentials.
 - The hosted identity/session issuer, account-to-installation setup binding, uninstall handling, and tenant-scoped result routes are now implemented. A controlled cross-tenant production integration test still requires configured credentials and a disposable repository.
 - Cloudflare Workers cannot pin a later outbound fetch to the IP observed by the DNS guard; the guard fails closed on private answers, but production egress behavior still requires a reviewed platform/network decision.
-- Wrangler inspection currently returns no production or preview secrets on the configured API/evaluator Worker targets; Stripe/GitHub live acceptance is therefore still blocked until the names in the hand-off package are present. Model credentials remain optional for the deterministic path.
+- Wrangler name-only inspection confirms the GitHub/session/evaluator names are present, but the required Square names are absent in both API environments; Square live billing acceptance is therefore still blocked until the names in the hand-off package are present. Model credentials remain optional for the deterministic path.
 
-Decision: `BLOCKED — do not advance to Stage B until the owner supplies the external identity/GitHub/Stripe decisions and the controlled acceptance test can run.`
+Decision: `BLOCKED — do not advance to Stage B until the owner supplies the external identity/GitHub/Square decisions and the controlled acceptance test can run.`

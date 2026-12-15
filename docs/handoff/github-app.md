@@ -4,7 +4,7 @@ This is the exact setup required before the hosted GitHub path can accept custom
 
 ## Corrections to the walkthrough
 
-The GitHub App ID and private key belong to the evaluator Worker, not the API Worker. The evaluator is the only service that mints installation access tokens. The API receives and authenticates webhooks, owns browser sessions, and calls Stripe.
+The GitHub App ID and private key belong to the evaluator Worker, not the API Worker. The evaluator is the only service that mints installation access tokens. The API receives and authenticates webhooks, owns browser sessions, and calls Square.
 
 The URLs below are the currently deployed Worker URLs; do not use the placeholder `damnproof-api.your-subdomain.workers.dev` values from the walkthrough:
 
@@ -71,11 +71,15 @@ Production API:
 wrangler.cmd secret put GITHUB_WEBHOOK_SECRET --config apps/cloud-api/wrangler.jsonc
 wrangler.cmd secret put AUTH_SESSION_SECRET --config apps/cloud-api/wrangler.jsonc
 wrangler.cmd secret put GITHUB_OAUTH_CLIENT_SECRET --config apps/cloud-api/wrangler.jsonc
-wrangler.cmd secret put STRIPE_SECRET_KEY --config apps/cloud-api/wrangler.jsonc
-wrangler.cmd secret put STRIPE_WEBHOOK_SECRET --config apps/cloud-api/wrangler.jsonc
-wrangler.cmd secret put STRIPE_PRICE_PERSONAL --config apps/cloud-api/wrangler.jsonc
-wrangler.cmd secret put STRIPE_PRICE_TEAMS --config apps/cloud-api/wrangler.jsonc
-wrangler.cmd secret put STRIPE_PRICE_AGENCY --config apps/cloud-api/wrangler.jsonc
+wrangler.cmd secret put SQUARE_ACCESS_TOKEN --config apps/cloud-api/wrangler.jsonc
+wrangler.cmd secret put SQUARE_WEBHOOK_SIGNATURE_KEY --config apps/cloud-api/wrangler.jsonc
+wrangler.cmd secret put SQUARE_LOCATION_ID --config apps/cloud-api/wrangler.jsonc
+wrangler.cmd secret put SQUARE_PLAN_PERSONAL --config apps/cloud-api/wrangler.jsonc
+wrangler.cmd secret put SQUARE_PLAN_TEAMS --config apps/cloud-api/wrangler.jsonc
+wrangler.cmd secret put SQUARE_PLAN_AGENCY --config apps/cloud-api/wrangler.jsonc
+wrangler.cmd secret put SQUARE_AMOUNT_PERSONAL_CENTS --config apps/cloud-api/wrangler.jsonc
+wrangler.cmd secret put SQUARE_AMOUNT_TEAMS_CENTS --config apps/cloud-api/wrangler.jsonc
+wrangler.cmd secret put SQUARE_AMOUNT_AGENCY_CENTS --config apps/cloud-api/wrangler.jsonc
 ```
 
 Production evaluator:
@@ -87,7 +91,7 @@ wrangler.cmd secret put GITHUB_PRIVATE_KEY --config apps/cloud-worker/wrangler.j
 
 Do not put `GITHUB_APP_ID` or `GITHUB_PRIVATE_KEY` on `damnproof-api`; those names are required by `damnproof-evaluator`.
 
-The same secret names can be set on preview with `--env preview`, but use the preview App/Stripe resources. `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_REDIRECT_URI`, `GITHUB_APP_INSTALL_URL`, and `APP_ORIGIN` are non-secret configuration and should be set as Worker variables in the matching environment. If the dashboard is not available, `wrangler secret put` is acceptable for these values too, but keep the same names. `GITHUB_OAUTH_CLIENT_ID` is the GitHub App client ID; `GITHUB_OAUTH_CLIENT_SECRET` is that App’s OAuth client secret.
+The same secret names can be set on preview with `--env preview`, but use the preview App/Square Sandbox resources. `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_REDIRECT_URI`, `GITHUB_APP_INSTALL_URL`, and `APP_ORIGIN` are non-secret configuration and should be set as Worker variables in the matching environment. If the dashboard is not available, `wrangler secret put` is acceptable for these values too, but keep the same names. `GITHUB_OAUTH_CLIENT_ID` is the GitHub App client ID; `GITHUB_OAUTH_CLIENT_SECRET` is that App’s OAuth client secret.
 
 Verify names only:
 

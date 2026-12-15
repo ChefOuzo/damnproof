@@ -1,11 +1,11 @@
-import { claimIdempotencyKey, countPrivateRepositories, deleteEvaluationForTenant, ensureInstallation, ensurePendingInstallation, ensureRepository, findAccountByTenant, findInstallationTenant, findJobByCommit, findJobByDelivery, getBillingCustomer, healthCheck, insertJob, listEvaluationsForTenant, markInstallationUninstalled, markJobEnqueued, reserveEvaluationUsage, upsertAccountForGithubUser, upsertBillingCustomer, upsertSubscription, bindInstallationToTenant, type D1Like } from "@damnproof/database";
-import { parseStripeEvent, StripeClient, verifyStripeSignature, type StripeEvent } from "@damnproof/billing";
+import { claimIdempotencyKey, countPrivateRepositories, deleteEvaluationForTenant, ensureInstallation, ensurePendingInstallation, ensureRepository, findAccountByTenant, findInstallationTenant, findJobByCommit, findJobByDelivery, findTenantBySquareCustomer, findTenantBySquareSubscription, healthCheck, insertJob, linkPendingSquareSubscriptions, listEvaluationsForTenant, markInstallationUninstalled, markJobEnqueued, reserveEvaluationUsage, upsertAccountForGithubUser, upsertPendingSquareSubscription, upsertSquareBillingCustomer, upsertSquareSubscription, bindInstallationToTenant, type D1Like } from "@damnproof/database";
+import { parseSquareEvent, SquareClient, verifySquareSignature, type SquareEvent } from "@damnproof/billing";
 import { parseInstallationEvent, parsePullRequestEvent, verifyGithubSignature } from "@damnproof/github";
 import type { EvaluationJobMessage } from "@damnproof/schemas";
 import { SlidingWindowRateLimiter, StructuredLogger } from "@damnproof/ops";
 import { clearSessionCookie, installStateCookieName, issueSession, issueSignedState, oauthStateCookieName, sessionCookie, sessionCookieName, stateCookie, verifyCookie, verifyCookieClaims, verifySession, verifySessionClaims, verifySignedState } from "./auth.js";
 
-export type ApiEnv = { DB: D1Database; EVALUATIONS?: Queue; ENVIRONMENT: string; GITHUB_WEBHOOK_SECRET?: string; GITHUB_APP_INSTALL_URL?: string; GITHUB_OAUTH_CLIENT_ID?: string; GITHUB_OAUTH_CLIENT_SECRET?: string; GITHUB_OAUTH_REDIRECT_URI?: string; STRIPE_WEBHOOK_SECRET?: string; STRIPE_SECRET_KEY?: string; STRIPE_PRICE_PERSONAL?: string; STRIPE_PRICE_TEAMS?: string; STRIPE_PRICE_AGENCY?: string; APP_ORIGIN?: string; AUTH_SESSION_SECRET?: string };
+export type ApiEnv = { DB: D1Database; EVALUATIONS?: Queue; ENVIRONMENT: string; GITHUB_WEBHOOK_SECRET?: string; GITHUB_APP_INSTALL_URL?: string; GITHUB_OAUTH_CLIENT_ID?: string; GITHUB_OAUTH_CLIENT_SECRET?: string; GITHUB_OAUTH_REDIRECT_URI?: string; SQUARE_ACCESS_TOKEN?: string; SQUARE_WEBHOOK_SIGNATURE_KEY?: string; SQUARE_WEBHOOK_URL?: string; SQUARE_LOCATION_ID?: string; SQUARE_API_BASE_URL?: string; SQUARE_PLAN_PERSONAL?: string; SQUARE_PLAN_TEAMS?: string; SQUARE_PLAN_AGENCY?: string; SQUARE_AMOUNT_PERSONAL_CENTS?: string; SQUARE_AMOUNT_TEAMS_CENTS?: string; SQUARE_AMOUNT_AGENCY_CENTS?: string; APP_ORIGIN?: string; AUTH_SESSION_SECRET?: string };
 const requestLimiter = new SlidingWindowRateLimiter({ maxRequests: 120, windowMs: 60_000, maxKeys: 10_000 });
 const logger = new StructuredLogger({ service: "damnproof-api" });
 
@@ -25,7 +25,7 @@ export default {
         return json({ status: ready ? "ready" : "not_ready", requestId }, ready ? 200 : 503);
       }
       if (url.pathname === "/webhooks/github" && request.method === "POST") return await handleGithubWebhook(request, env);
-      if (url.pathname === "/webhooks/stripe" && request.method === "POST") return await handleStripeWebhook(request, env);
+      if (url.pathname === "/webhooks/square" && request.method === "POST") return await handleSquareWebhook(request, env);
       if (url.pathname === "/auth/github/start" && request.method === "GET") return await handleGithubOAuthStart(request, env);
       if (url.pathname === "/auth/github/callback" && request.method === "GET") return await handleGithubOAuthCallback(request, env);
       if (url.pathname === "/auth/github/install" && request.method === "GET") return await handleGithubInstall(request, env);
@@ -148,7 +148,7 @@ async function handleEvaluationDelete(request: Request, env: ApiEnv): Promise<Re
 async function handleCheckout(request: Request, env: ApiEnv): Promise<Response> {
   const tenant = await authenticatedTenant(request, env);
   if (tenant instanceof Response) return tenant;
-  if (!env.STRIPE_SECRET_KEY) return json({ error: "CONFIGURATION_REQUIRED", missing: "STRIPE_SECRET_KEY" }, 503);
+  if (!env.SQUARE_ACCESS_TOKEN || !env.SQUARE_LOCATION_ID) return json({ error: "CONFIGURATION_REQUIRED", missing: "SQUARE_ACCESS_TOKEN,SQUARE_LOCATION_ID" }, 503);
   const account = await findAccountByTenant(env.DB as unknown as D1Like, tenant);
   if (!account) return json({ error: "ACCOUNT_NOT_FOUND" }, 404);
   const rawBody = await readBoundedBody(request, 16_000);
@@ -156,45 +156,91 @@ async function handleCheckout(request: Request, env: ApiEnv): Promise<Response> 
   let requested: unknown;
   try { requested = JSON.parse(rawBody || "{}"); } catch { return json({ error: "INVALID_JSON" }, 400); }
   const plan = requested && typeof requested === "object" && typeof (requested as Record<string, unknown>).plan === "string" ? String((requested as Record<string, unknown>).plan) : "";
-  const prices: Record<string, string | undefined> = { personal: env.STRIPE_PRICE_PERSONAL, teams: env.STRIPE_PRICE_TEAMS, agency: env.STRIPE_PRICE_AGENCY };
-  if (!(plan in prices) || !prices[plan]) return json({ error: "INVALID_OR_UNCONFIGURED_PLAN" }, 400);
+  const squarePlan = squarePlanConfig(env, plan);
+  if (!squarePlan) return json({ error: "INVALID_OR_UNCONFIGURED_PLAN" }, 400);
   const origin = env.APP_ORIGIN ?? "https://damnproof.pages.dev";
   try {
-    const session = await new StripeClient().createCheckoutSession({ secretKey: env.STRIPE_SECRET_KEY, priceId: prices[plan]!, tenantId: tenant, customerId: await getBillingCustomer(env.DB as unknown as D1Like, tenant), successUrl: `${origin}/app/settings.html?checkout=success`, cancelUrl: `${origin}/pricing.html?checkout=cancelled` });
-    return json({ id: session.id, url: session.url });
+    const link = await new SquareClient(undefined, env.SQUARE_API_BASE_URL).createPaymentLink({ accessToken: env.SQUARE_ACCESS_TOKEN, locationId: env.SQUARE_LOCATION_ID, planVariationId: squarePlan.variationId, amountCents: squarePlan.amountCents, plan, tenantId: tenant, successUrl: `${origin}/app/settings.html?checkout=success&provider=square` });
+    return json({ id: link.id, url: link.url });
   } catch { return json({ error: "CHECKOUT_UNAVAILABLE" }, 502); }
 }
 
-async function handleStripeWebhook(request: Request, env: ApiEnv): Promise<Response> {
-  if (!env.STRIPE_WEBHOOK_SECRET) return json({ error: "CONFIGURATION_REQUIRED", missing: "STRIPE_WEBHOOK_SECRET" }, 503);
+type SquarePlanConfig = { variationId: string; amountCents: number };
+
+function squarePlanConfig(env: ApiEnv, plan: string): SquarePlanConfig | undefined {
+  const values: Record<string, [string | undefined, string | undefined]> = {
+    personal: [env.SQUARE_PLAN_PERSONAL, env.SQUARE_AMOUNT_PERSONAL_CENTS],
+    teams: [env.SQUARE_PLAN_TEAMS, env.SQUARE_AMOUNT_TEAMS_CENTS],
+    agency: [env.SQUARE_PLAN_AGENCY, env.SQUARE_AMOUNT_AGENCY_CENTS]
+  };
+  const [variationId, amount] = values[plan] ?? [];
+  const amountCents = Number(amount);
+  return variationId && Number.isSafeInteger(amountCents) && amountCents > 0 ? { variationId, amountCents } : undefined;
+}
+
+function squarePlanForVariation(env: ApiEnv, variationId?: string): string {
+  if (variationId && variationId === env.SQUARE_PLAN_PERSONAL) return "personal";
+  if (variationId && variationId === env.SQUARE_PLAN_TEAMS) return "teams";
+  if (variationId && variationId === env.SQUARE_PLAN_AGENCY) return "agency";
+  return "personal";
+}
+
+function recordValue(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" ? value as Record<string, unknown> : undefined;
+}
+
+function stringValue(value: unknown): string | undefined {
+  return typeof value === "string" && value ? value : undefined;
+}
+
+async function handleSquareWebhook(request: Request, env: ApiEnv): Promise<Response> {
+  if (!env.SQUARE_WEBHOOK_SIGNATURE_KEY || !env.SQUARE_WEBHOOK_URL) return json({ error: "CONFIGURATION_REQUIRED", missing: "SQUARE_WEBHOOK_SIGNATURE_KEY,SQUARE_WEBHOOK_URL" }, 503);
   const rawBody = await readBoundedBody(request, 1_000_000);
   if (rawBody === undefined) return json({ error: "PAYLOAD_TOO_LARGE" }, 413);
-  if (!await verifyStripeSignature(rawBody, request.headers.get("stripe-signature"), env.STRIPE_WEBHOOK_SECRET)) return json({ error: "INVALID_SIGNATURE" }, 401);
-  const event = parseStripeEvent(rawBody);
+  if (!await verifySquareSignature(rawBody, request.headers.get("x-square-hmacsha256-signature"), env.SQUARE_WEBHOOK_SIGNATURE_KEY, env.SQUARE_WEBHOOK_URL)) return json({ error: "INVALID_SIGNATURE" }, 401);
+  const event = parseSquareEvent(rawBody);
   if (!event) return json({ error: "INVALID_EVENT" }, 400);
-  const object = event.data.object;
-  const metadata = object.metadata && typeof object.metadata === "object" ? object.metadata as Record<string, unknown> : {};
-  const customerId = typeof object.customer === "string" ? object.customer : undefined;
-  const tenantId = typeof metadata.tenant_id === "string" ? metadata.tenant_id : customerId ? `stripe:${customerId}` : undefined;
-  if (!tenantId) return json({ ignored: true }, 202);
-  if (!await claimIdempotencyKey(env.DB as unknown as D1Like, "stripe-system", `stripe:event:${event.id}`)) return json({ duplicate: true }, 200);
-  await applyStripeEvent(env.DB as unknown as D1Like, event, tenantId, customerId);
+  const db = env.DB as unknown as D1Like;
+  if (!await claimIdempotencyKey(db, "square-system", `square:event:${event.event_id}`)) return json({ duplicate: true }, 200);
+  await applySquareEvent(db, event, env);
   return json({ received: true }, 200);
 }
 
-async function applyStripeEvent(db: D1Like, event: StripeEvent, tenantId: string, customerId?: string): Promise<void> {
-  const object = event.data.object;
-  if (customerId) await upsertBillingCustomer(db, tenantId, customerId);
-  if (["checkout.session.completed", "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"].includes(event.type)) {
-    const subscriptionId = typeof object.subscription === "string" ? object.subscription : typeof object.id === "string" && object.id.startsWith("sub_") ? object.id : undefined;
-    if (!subscriptionId) return;
-    const metadata = object.metadata && typeof object.metadata === "object" ? object.metadata as Record<string, unknown> : {};
-    const plan = typeof metadata.plan === "string" ? metadata.plan : event.type.endsWith("deleted") ? "free" : "personal";
-    const status = event.type.endsWith("deleted") ? "canceled" : typeof object.status === "string" ? object.status : "active";
-    const periodEnd = typeof object.current_period_end === "number" ? new Date(object.current_period_end * 1000).toISOString() : undefined;
-    await upsertSubscription(db, { id: `stripe:${subscriptionId}`, tenantId, stripeSubscriptionId: subscriptionId, plan, status, currentPeriodEnd: periodEnd });
+async function applySquareEvent(db: D1Like, event: SquareEvent, env: ApiEnv): Promise<void> {
+  const root = event.data.object ?? {};
+  if (event.type === "order.updated") {
+    const order = recordValue(root.order) ?? root;
+    const metadata = recordValue(order.metadata) ?? {};
+    const tenantId = stringValue(metadata.damnproof_tenant_id) ?? (stringValue(order.reference_id)?.startsWith("acct:github:") ? stringValue(order.reference_id) : undefined);
+    const customerId = stringValue(order.customer_id);
+    if (tenantId && customerId) {
+      await upsertSquareBillingCustomer(db, tenantId, customerId);
+      await linkPendingSquareSubscriptions(db, tenantId, customerId, (variationId) => squarePlanForVariation(env, variationId));
+    }
+    return;
   }
-  if (event.type === "invoice.payment_failed") await db.prepare("UPDATE accounts SET status = ?, updated_at = ? WHERE id = ?").bind("past_due", new Date().toISOString(), tenantId).run();
+  if (event.type === "invoice.scheduled_charge_failed") {
+    const invoice = recordValue(root.invoice) ?? root;
+    const subscriptionId = stringValue(invoice.subscription_id);
+    const tenantId = subscriptionId ? await findTenantBySquareSubscription(db, subscriptionId) : null;
+    if (tenantId) await db.prepare("UPDATE accounts SET status = ?, updated_at = ? WHERE id = ?").bind("past_due", new Date().toISOString(), tenantId).run();
+    return;
+  }
+  if (!["subscription.created", "subscription.updated"].includes(event.type)) return;
+  const subscription = recordValue(root.subscription) ?? root;
+  const subscriptionId = stringValue(subscription.id);
+  const customerId = stringValue(subscription.customer_id);
+  if (!subscriptionId || !customerId) return;
+  const variationId = stringValue(subscription.plan_variation_id);
+  const rawStatus = stringValue(subscription.status)?.toLowerCase() ?? "active";
+  const status = rawStatus === "canceled" || rawStatus === "deactivated" ? "canceled" : rawStatus === "paused" ? "past_due" : "active";
+  const periodEnd = stringValue(subscription.charged_through_date) ?? stringValue(subscription.next_bill_date);
+  const tenantId = await findTenantBySquareCustomer(db, customerId);
+  if (!tenantId) {
+    await upsertPendingSquareSubscription(db, { squareSubscriptionId: subscriptionId, squareCustomerId: customerId, planVariationId: variationId, status, currentPeriodEnd: periodEnd });
+    return;
+  }
+  await upsertSquareSubscription(db, { id: `square:${subscriptionId}`, tenantId, squareSubscriptionId: subscriptionId, squareCustomerId: customerId, plan: status === "canceled" ? "free" : squarePlanForVariation(env, variationId), status, currentPeriodEnd: periodEnd });
 }
 
 async function handleGithubWebhook(request: Request, env: ApiEnv): Promise<Response> {

@@ -34,4 +34,4 @@ DamnProof flags evidence gaps; it does not guarantee truth. Review the claim, so
 
 The standalone repository now contains the local evaluator, evidence/provider interfaces, Cloudflare API and evaluator foundations, GitHub webhook/check publishing flow, preview dashboard, billing adapter, rate limits, redacted logs, queue dead-letter configuration, CI, and operations documentation.
 
-The public beta site is [damnproof.pages.dev](https://damnproof.pages.dev). It is a preview shell until the real GitHub App, tenant authentication, webhook secrets, model consent, and Stripe price configuration are supplied and tested. See [the security review](docs/security-review.md) and [operations runbook](docs/operations.md) for the exact release gate.
+The public beta site is [damnproof.pages.dev](https://damnproof.pages.dev). It is a preview shell until the real GitHub App, tenant authentication, webhook secrets, model consent, and Square subscription configuration are supplied and tested. See [the security review](docs/security-review.md) and [operations runbook](docs/operations.md) for the exact release gate.

@@ -11,14 +11,14 @@ This document refines the original Phase 0 plan around one revenue-relevant rele
 
 ## Runtime boundaries
 
-`packages/core` owns parsing, deterministic rules, bounded evidence fetching, optional structured claim evaluation, policy decisions, and stable result types. It must not import GitHub, Cloudflare, Stripe, React, or a web framework.
+`packages/core` owns parsing, deterministic rules, bounded evidence fetching, optional structured claim evaluation, policy decisions, and stable result types. It must not import GitHub, Cloudflare, Square, React, or a web framework.
 
 The hosted adapter has four explicit boundaries:
 
-1. API: verify raw GitHub/Stripe webhooks, create or recover a durable job, and publish a queue message.
+1. API: verify raw GitHub/Square webhooks, create or recover a durable job, and publish a queue message.
 2. Queue worker: authenticate the GitHub installation, select changed Markdown, enforce limits, evaluate, persist redacted results, and publish the result.
 3. GitHub adapter: use installation-scoped tokens and a stable Check Run/comment identity.
-4. Billing adapter: consume verified Stripe events and apply server-side plan limits. Billing never decides evaluation truth.
+4. Billing adapter: consume verified Square events and apply server-side plan limits. Billing never decides evaluation truth.
 
 ## Evaluation pipeline
 
@@ -73,4 +73,4 @@ This harness proves the core and adapter contracts without pretending that a rea
 
 ## Release gate
 
-The product remains `BLOCKED` until the harness passes and the remaining external configuration is supplied: GitHub App/ OAuth/Stripe Worker configuration and a controlled real-PR run.
+The product remains `BLOCKED` until the harness passes and the remaining external configuration is supplied: GitHub App/OAuth/Square Worker configuration and a controlled real-PR run.

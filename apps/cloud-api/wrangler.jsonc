@@ -4,13 +4,13 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-11-25",
   "observability": { "enabled": true, "head_sampling_rate": 1 },
-  "vars": { "ENVIRONMENT": "production" },
+  "vars": { "ENVIRONMENT": "production", "SQUARE_WEBHOOK_URL": "https://damnproof-api.thecanvaplug.workers.dev/webhooks/square", "SQUARE_API_BASE_URL": "https://connect.squareup.com/v2" },
   "d1_databases": [{ "binding": "DB", "database_name": "damnproof", "database_id": "ed12bdc0-34b3-486b-859a-0fe0c37f0034", "migrations_dir": "../../migrations" }],
   "queues": { "producers": [{ "binding": "EVALUATIONS", "queue": "damnproof-evaluations" }] },
   "env": {
     "preview": {
       "name": "damnproof-api-preview",
-      "vars": { "ENVIRONMENT": "preview" },
+      "vars": { "ENVIRONMENT": "preview", "SQUARE_WEBHOOK_URL": "https://damnproof-api-preview.thecanvaplug.workers.dev/webhooks/square", "SQUARE_API_BASE_URL": "https://connect.squareupsandbox.com/v2" },
       "d1_databases": [{ "binding": "DB", "database_name": "damnproof-preview", "database_id": "9d4f0058-c9b9-4161-be94-9ee9564145a7", "migrations_dir": "../../migrations" }],
       "queues": { "producers": [{ "binding": "EVALUATIONS", "queue": "damnproof-evaluations-preview" }] }
     }

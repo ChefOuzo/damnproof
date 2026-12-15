@@ -138,4 +138,4 @@ Set-CloudflareSecret "GITHUB_PRIVATE_KEY" ([string]$app.pem) $workerConfig $prev
 Write-Host "DamnProof GitHub App configured on production and preview Workers."
 Write-Host "App slug: $($app.slug)"
 Write-Host "App ID and private key were not displayed."
-Write-Host "Stripe configuration remains a separate billing step."
+Write-Host "Square configuration remains a separate billing step; see docs/handoff/square.md."

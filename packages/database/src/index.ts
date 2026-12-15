@@ -46,9 +46,19 @@ export async function ensurePendingInstallation(db: D1Like, githubInstallationId
   await db.prepare("INSERT OR IGNORE INTO installations (id, tenant_id, github_installation_id, installer_github_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").bind(`gh-installation:${githubInstallationId}`, `pending-installation:${githubInstallationId}`, String(githubInstallationId), installerGithubId ? String(installerGithubId) : null, now, now).run();
 }
 
-export async function getBillingCustomer(db: D1Like, tenantId: string): Promise<string | undefined> {
-  const row = await db.prepare("SELECT stripe_customer_id FROM billing_customers WHERE tenant_id = ? LIMIT 1").bind(tenantId).first<{ stripe_customer_id: string }>();
-  return row?.stripe_customer_id;
+export async function getSquareBillingCustomer(db: D1Like, tenantId: string): Promise<string | undefined> {
+  const row = await db.prepare("SELECT square_customer_id FROM square_billing_customers WHERE tenant_id = ? LIMIT 1").bind(tenantId).first<{ square_customer_id: string }>();
+  return row?.square_customer_id;
+}
+
+export async function findTenantBySquareCustomer(db: D1Like, squareCustomerId: string): Promise<string | null> {
+  const row = await db.prepare("SELECT tenant_id FROM square_billing_customers WHERE square_customer_id = ? LIMIT 1").bind(squareCustomerId).first<{ tenant_id: string }>();
+  return row?.tenant_id ?? null;
+}
+
+export async function findTenantBySquareSubscription(db: D1Like, squareSubscriptionId: string): Promise<string | null> {
+  const row = await db.prepare("SELECT tenant_id FROM square_subscriptions WHERE square_subscription_id = ? LIMIT 1").bind(squareSubscriptionId).first<{ tenant_id: string }>();
+  return row?.tenant_id ?? null;
 }
 
 export async function reserveEvaluationUsage(db: D1Like, tenantId: string, periodStart: string, maxEvaluations: number): Promise<boolean> {
@@ -140,11 +150,23 @@ export async function ensureRepository(db: D1Like, input: { id: string; tenantId
   await db.prepare("INSERT INTO repositories (id, tenant_id, installation_id, github_repo_id, full_name, policy_id, is_private, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(tenant_id, github_repo_id) DO UPDATE SET is_private = excluded.is_private, updated_at = excluded.updated_at").bind(input.id, input.tenantId, input.installationId, String(input.githubRepositoryId), input.fullName, input.policyId, input.isPrivate === true ? 1 : 0, new Date().toISOString(), new Date().toISOString()).run();
 }
 
-export async function upsertBillingCustomer(db: D1Like, tenantId: string, stripeCustomerId: string): Promise<void> {
-  await db.prepare("INSERT INTO billing_customers (tenant_id, stripe_customer_id, created_at) VALUES (?, ?, ?) ON CONFLICT(tenant_id) DO UPDATE SET stripe_customer_id = excluded.stripe_customer_id").bind(tenantId, stripeCustomerId, new Date().toISOString()).run();
+export async function upsertSquareBillingCustomer(db: D1Like, tenantId: string, squareCustomerId: string): Promise<void> {
+  await db.prepare("INSERT INTO square_billing_customers (tenant_id, square_customer_id, created_at) VALUES (?, ?, ?) ON CONFLICT(tenant_id) DO UPDATE SET square_customer_id = excluded.square_customer_id").bind(tenantId, squareCustomerId, new Date().toISOString()).run();
 }
 
-export async function upsertSubscription(db: D1Like, input: { id: string; tenantId: string; stripeSubscriptionId: string; plan: string; status: string; currentPeriodEnd?: string }): Promise<void> {
-  await db.prepare("INSERT INTO subscriptions (id, tenant_id, stripe_subscription_id, plan, status, current_period_end, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(stripe_subscription_id) DO UPDATE SET plan = excluded.plan, status = excluded.status, current_period_end = excluded.current_period_end, updated_at = excluded.updated_at").bind(input.id, input.tenantId, input.stripeSubscriptionId, input.plan, input.status, input.currentPeriodEnd ?? null, new Date().toISOString(), new Date().toISOString()).run();
-  await db.prepare("UPDATE accounts SET plan = ?, status = ?, updated_at = ? WHERE id = ?").bind(input.plan, input.status, new Date().toISOString(), input.tenantId).run();
+export async function upsertSquareSubscription(db: D1Like, input: { id: string; tenantId: string; squareSubscriptionId: string; squareCustomerId: string; plan: string; status: string; currentPeriodEnd?: string }): Promise<void> {
+  const now = new Date().toISOString();
+  await db.prepare("INSERT INTO square_subscriptions (id, tenant_id, square_subscription_id, square_customer_id, plan, status, current_period_end, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(square_subscription_id) DO UPDATE SET tenant_id = excluded.tenant_id, square_customer_id = excluded.square_customer_id, plan = excluded.plan, status = excluded.status, current_period_end = excluded.current_period_end, updated_at = excluded.updated_at").bind(input.id, input.tenantId, input.squareSubscriptionId, input.squareCustomerId, input.plan, input.status, input.currentPeriodEnd ?? null, now, now).run();
+  await db.prepare("DELETE FROM square_pending_subscriptions WHERE square_subscription_id = ?").bind(input.squareSubscriptionId).run();
+  await db.prepare("UPDATE accounts SET plan = ?, status = ?, updated_at = ? WHERE id = ?").bind(input.plan, input.status, now, input.tenantId).run();
+}
+
+export async function upsertPendingSquareSubscription(db: D1Like, input: { squareSubscriptionId: string; squareCustomerId: string; planVariationId?: string; status: string; currentPeriodEnd?: string }): Promise<void> {
+  const now = new Date().toISOString();
+  await db.prepare("INSERT INTO square_pending_subscriptions (square_subscription_id, square_customer_id, plan_variation_id, status, current_period_end, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(square_subscription_id) DO UPDATE SET square_customer_id = excluded.square_customer_id, plan_variation_id = excluded.plan_variation_id, status = excluded.status, current_period_end = excluded.current_period_end, updated_at = excluded.updated_at").bind(input.squareSubscriptionId, input.squareCustomerId, input.planVariationId ?? null, input.status, input.currentPeriodEnd ?? null, now, now).run();
+}
+
+export async function linkPendingSquareSubscriptions(db: D1Like, tenantId: string, squareCustomerId: string, planForVariation: (variationId?: string) => string): Promise<void> {
+  const result = await db.prepare("SELECT square_subscription_id, plan_variation_id, status, current_period_end FROM square_pending_subscriptions WHERE square_customer_id = ?").bind(squareCustomerId).all<{ square_subscription_id: string; plan_variation_id?: string; status: string; current_period_end?: string }>();
+  for (const row of result.results) await upsertSquareSubscription(db, { id: `square:${row.square_subscription_id}`, tenantId, squareSubscriptionId: row.square_subscription_id, squareCustomerId, plan: planForVariation(row.plan_variation_id), status: row.status, currentPeriodEnd: row.current_period_end });
 }

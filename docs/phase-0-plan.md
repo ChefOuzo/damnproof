@@ -1,6 +1,6 @@
 # DamnProof Phase 0 implementation plan
 
-This plan follows the updated DamnProof brief. The first workflow is Markdown research reports in GitHub pull requests. The local evaluator remains portable and independent of GitHub, Cloudflare, Stripe, React, and web frameworks.
+This plan follows the updated DamnProof brief. The first workflow is Markdown research reports in GitHub pull requests. The local evaluator remains portable and independent of GitHub, Cloudflare, Square, React, and web frameworks.
 
 ## 1. Proposed monorepo
 
@@ -41,7 +41,7 @@ The current Phase 1 slice implements the portable evaluator, CLI, fixtures, and 
 - Markdown parser with source positions in Phase 2: preserve claims and line locations.
 - Octokit in the hosted adapter only: GitHub App API calls and Check Runs.
 - Wrangler and Cloudflare Workers tooling in hosted apps only: Pages, Workers, Queues, D1, R2, and local bindings.
-- Stripe SDK in the billing adapter only: Checkout and verified webhook handling.
+- Square API client in the billing adapter only: hosted Checkout and verified webhook handling.
 
 No hosted dependency is allowed in the portable evaluator unless an interface explicitly isolates it.
 
@@ -85,8 +85,8 @@ Every table carries `tenant_id` where customer-owned data exists. Raw repository
 | `evaluations` | Typed result metadata | `tenant_id`, `job_id`, `evaluation_id`, `status`, `result_hash` |
 | `findings` | Redacted findings and short excerpts | `tenant_id`, `evaluation_id`, `category`, `severity` |
 | `usage_counters` | Period and job limits | `tenant_id`, `period_start`, `metric`, `value` |
-| `billing_customers` | Stripe customer mapping | `tenant_id`, `stripe_customer_id` |
-| `subscriptions` | Verified subscription state | `tenant_id`, `stripe_subscription_id`, `plan`, `status` |
+| `square_billing_customers` | Square customer mapping | `tenant_id`, `square_customer_id` |
+| `square_subscriptions` | Verified subscription state | `tenant_id`, `square_subscription_id`, `plan`, `status` |
 | `audit_events` | Installation, deletion, and policy events | `tenant_id`, `event_type`, `actor_id` |
 | `idempotency_keys` | Delivery and commit deduplication | `tenant_id`, `key`, `created_at` |
 
@@ -189,7 +189,7 @@ Later hosted commands will add local D1 migrations, Queue fixtures, Workers dev,
 - Which hosted model provider and model should the first paid beta use?
 - What GitHub App owner/name and minimum permission set will be registered?
 - What exact free-plan public-repository and evaluation limits should be enforced?
-- Which Stripe price IDs and billing currency should be used?
+- Which Square subscription-plan variation IDs and billing currency should be used?
 - Should evidence excerpts be retained in D1 initially or R2 only?
 - What owner-supplied support/contact and opt-out URLs should appear in hosted settings?
 - Which custom domain is actually registered and available; do not assume `damnproof.com` ownership.

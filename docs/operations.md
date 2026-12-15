@@ -86,7 +86,7 @@ If a deployment causes incorrect checks, elevated errors, secret exposure, or ru
    wrangler.cmd rollback --name damnproof-evaluator
    ```
 
-5. Rotate any exposed GitHub, Stripe, model, or webhook credential at the provider, then update the Worker secret through the approved secret-management process.
+5. Rotate any exposed GitHub, Square, model, or webhook credential at the provider, then update the Worker secret through the approved secret-management process.
 6. Re-run the acceptance checks and document the customer-visible impact.
 
 The hosted system is not ready for a private beta until the required secret names are present on the intended Worker targets, GitHub App OAuth/setup binding and tenant-authenticated result reads/deletes work, webhook and billing events have been tested, and the real flawed-PR acceptance test passes in a controlled repository. Model consent is optional for the deterministic path but required before enabling model calls.

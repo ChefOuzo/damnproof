@@ -27,5 +27,5 @@ rules:
     paths:
       exclude:
         - packages/github/src/client.ts
-        - packages/billing/src/stripe.ts
+        - packages/billing/src/square.ts
         - apps/cloud-api/src/index.ts
