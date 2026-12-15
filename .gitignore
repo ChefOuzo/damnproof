@@ -1,4 +1,7 @@
 node_modules/
+.agents/
+.impeccable/config.local.json
+apps/web/.impeccable/config.local.json
 dist/
 .wrangler/
 .dev.vars
