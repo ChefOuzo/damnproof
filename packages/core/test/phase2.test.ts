@@ -63,6 +63,16 @@ describe("Phase 2 safe evidence and provider path", () => {
     expect(calls).toBe(1);
   });
 
+  it("invokes the citation fetch binding with globalThis", async () => {
+    const { url } = await startMockServer();
+    const fetchWithBinding = function(this: unknown, ...args: Parameters<typeof fetch>) {
+      expect(this).toBe(globalThis);
+      return fetch(...args);
+    } as typeof fetch;
+    const fetcher = new NativeCitationFetcher({ allowUnsafeHosts: new Set(["127.0.0.1"]), fetchImpl: fetchWithBinding });
+    expect((await fetcher.fetch(`${url}/safe`)).ok).toBe(true);
+  });
+
   it("routes a structured unsupported claim into a policy finding", async () => {
     const policy: Policy = { ...defaultResearchReportPolicy, provider: { enabled: true, send_content: "explicit-consent" } };
     const fetcher: CitationFetcher = { async fetch() { return { ok: true, status: 200, excerpt: "Revenue increased 12 percent.", retrievedAt: "2026-12-15T00:00:00.000Z", contentHash: "hash" }; } };

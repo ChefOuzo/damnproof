@@ -49,7 +49,8 @@ export class NativeCitationFetcher implements CitationFetcher {
         const timer = setTimeout(() => controller.abort(), this.timeoutMs);
         let response: Response;
         try {
-          response = await this.fetchImpl(current, {
+          const fetchImpl = this.fetchImpl;
+          response = await fetchImpl.call(globalThis, current, {
             redirect: "manual",
             signal: controller.signal,
             headers: { "user-agent": "DamnProof/0.1 (+https://damnproof.pages.dev)" }
