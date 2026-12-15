@@ -12,6 +12,12 @@ describe("host resolution egress guard", () => {
   it("allows a public DNS answer", async () => {
     expect(await isUnsafeResolvedHost("example.test", dnsFetch(["93.184.216.34"]))).toBe(false);
   });
+  it("allows a public IPv6 DNS answer", async () => {
+    expect(await isUnsafeResolvedHost("example.test", dnsFetch(["2606:50c0:8001::154"]))).toBe(false);
+  });
+  it("fails closed for private IPv6 DNS answers", async () => {
+    expect(await isUnsafeResolvedHost("example.test", dnsFetch(["fd00::4"]))).toBe(true);
+  });
   it("fails closed when DNS is unavailable", async () => {
     expect(await isUnsafeResolvedHost("example.test", async () => { throw new Error("offline"); })).toBe(true);
   });

@@ -7,7 +7,7 @@ export async function isUnsafeResolvedHost(hostname: string, fetchImpl: typeof f
   try {
     const [a, aaaa] = await Promise.all([query(hostname, "A", fetchImpl), query(hostname, "AAAA", fetchImpl)]);
     const addresses = [...a, ...aaaa];
-    return addresses.length === 0 || addresses.some((address) => isUnsafeUrl(`https://${address}`));
+    return addresses.length === 0 || addresses.some((address) => isUnsafeUrl(`https://${address.includes(":") ? `[${address}]` : address}`));
   } catch {
     return true;
   }
