@@ -1,0 +1,13 @@
+name: DamnProof evidence check
+description: Check changed Markdown reports for evidence and reliability problems.
+author: DamnProof contributors
+inputs:
+  path:
+    description: Markdown file or directory to check.
+    required: false
+    default: .
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: npx --yes damnproof@latest check "${{ inputs.path }}" --format sarif
