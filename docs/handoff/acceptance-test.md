@@ -23,14 +23,14 @@ Within the normal queue latency, confirm:
 
 ## Replay and update
 
-6. Redeliver the same GitHub delivery, or replay the captured signed request without changing its delivery ID. Confirm no second job, Check Run, or comment is created.
-7. Push a second commit to the same pull request. Confirm the existing Check Run and stable comment update for the new head; do not count the old head’s Check Run as a duplicate.
-8. Inspect the evaluator DLQ and queue metrics after the run. There should be no unexpected message.
+1. Redeliver the same GitHub delivery, or replay the captured signed request without changing its delivery ID. Confirm no second job, Check Run, or comment is created.
+2. Push a second commit to the same pull request. Confirm the existing Check Run and stable comment update for the new head; do not count the old head’s Check Run as a duplicate.
+3. Inspect the evaluator DLQ and queue metrics after the run. There should be no unexpected message.
 
 ## Tenant deletion
 
-9. Use the authenticated dashboard/API session for the test tenant to list results.
-10. Delete one result and confirm it disappears for that tenant.
-11. Attempt the same result URL with a different tenant session and confirm it returns no data/unauthorized behavior. Confirm the second tenant’s results are unchanged.
+1. Use the authenticated dashboard/API session for the test tenant to list results.
+2. Delete one result and confirm it disappears for that tenant.
+3. Attempt the same result URL with a different tenant session and confirm it returns no data/unauthorized behavior. Confirm the second tenant’s results are unchanged.
 
 Record timestamps, deployment IDs, request IDs, Check Run URL, comment URL, and pass/fail evidence without recording secrets or raw report contents.

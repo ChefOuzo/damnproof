@@ -15,6 +15,6 @@ The repository and local core stay free. Recurring revenue comes from private-re
 ## Brand
 
 - Name: DamnProof
-- Beta: https://damnproof.pages.dev
+- Beta: [damnproof.pages.dev](https://damnproof.pages.dev)
 - Tagline: Your AI wrote it. Now damn well prove it.
 - Visual direction: black, white, electric green; direct and slightly rebellious but credible for teams.

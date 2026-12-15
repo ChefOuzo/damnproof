@@ -13,7 +13,7 @@ All three returned `BLOCKED`. The worktree was clean before remediation.
 ## Consolidated findings
 
 | Severity | Finding | Evidence | Decision |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Critical | Real GitHub App acceptance path is not configured or runnable | `apps/web/app/index.html`, `docs/security-review.md` | External blocker; do not invent credentials. Build a local harness and keep install control disabled until configured. |
 | Critical | Official flawed report did not prove conflicting-number detection | `examples/reports/flawed-report.md`, `apps/cloud-worker/src/evaluate.ts`, `packages/core/src/engine.ts` | Fix with a deterministic evidence-number mismatch rule and fixture. |
 | Critical | No executable end-to-end acceptance harness | Missing `tests/fixtures` and integration runner | Generate no-network fixtures and assertions before Stage B. |

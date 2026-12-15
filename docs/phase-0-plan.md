@@ -76,7 +76,7 @@ export interface ResultPublisher {
 Every table carries `tenant_id` where customer-owned data exists. Raw repository documents are not stored by default.
 
 | Table | Purpose | Important keys |
-|---|---|---|
+| --- | --- | --- |
 | `accounts` | Tenant and plan state | `id`, `owner_github_id`, `plan`, `status` |
 | `installations` | GitHub App installations | `tenant_id`, `github_installation_id`, `uninstalled_at` |
 | `repositories` | Selected repositories and policy | `tenant_id`, `installation_id`, `github_repo_id`, `policy_id` |
