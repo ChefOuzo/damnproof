@@ -22,16 +22,18 @@ describe("GitHub integration boundary", () => {
 
   it("updates one stable comment and one Check Run", async () => {
     const calls: string[] = [];
+    let checkSummary = "";
     const client = {
-      async upsertCheckRun() { calls.push("check"); },
+      async upsertCheckRun(_repository: string, input: { summary: string }) { calls.push("check"); checkSummary = input.summary; },
       async listIssueComments() { return [{ id: 12, body: evaluationCommentMarker("ChefOuzo/damnproof", 7) }]; },
       async updateIssueComment() { calls.push("update"); },
       async createIssueComment() { calls.push("create"); },
       async listPullRequestFiles() { return []; },
       async getFile() { return ""; }
     };
-    await publishEvaluation(client, "ChefOuzo/damnproof", 7, "abcdef1234567", { evaluationId: "eval", status: "pass", score: 100, findings: [], statistics: { filesChecked: 1, claimsChecked: 0, claimsSupported: 0, citationsChecked: 0, brokenCitations: 0, secretsFound: 0 }, metadata: { policyId: "research-report", policyVersion: "1", startedAt: "now", completedAt: "now" } }, "token");
+    await publishEvaluation(client, "ChefOuzo/damnproof", 7, "abcdef1234567", { evaluationId: "eval", status: "fail", score: 80, findings: [{ id: "finding", ruleId: "missing-citation", ruleVersion: "1.0.0", category: "missing_citation", severity: "medium", file: "report.md", lineStart: 2, lineEnd: 2, message: "Claim-like statement has no citation on this line.", remediation: "Add a source." }], statistics: { filesChecked: 1, claimsChecked: 0, claimsSupported: 0, citationsChecked: 0, brokenCitations: 0, secretsFound: 0 }, metadata: { policyId: "research-report", policyVersion: "1", startedAt: "now", completedAt: "now" } }, "token");
     expect(calls).toEqual(["check", "update"]);
+    expect(checkSummary).toContain("[missing citation]");
   });
 
   it("accepts the RSA PKCS#1 PEM returned by GitHub App registration", async () => {

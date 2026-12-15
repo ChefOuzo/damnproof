@@ -68,7 +68,7 @@ export function evaluationCommentMarker(repository: string, pullRequestNumber: n
 
 export async function publishEvaluation(client: GitHubClient, repository: string, pullRequestNumber: number, commitSha: string, result: EvaluationResult, token: string): Promise<void> {
   const conclusion = result.status === "pass" ? "success" : result.status === "warn" ? "neutral" : "failure";
-  const summary = result.findings.length === 0 ? "No evidence problems were found." : result.findings.map((finding) => `- ${finding.severity.toUpperCase()} ${safeCommentText(finding.file)}:${finding.lineStart ?? "?"} — ${safeCommentText(finding.message, 600)}`).join("\n").slice(0, 5_000);
+  const summary = result.findings.length === 0 ? "No evidence problems were found." : result.findings.map((finding) => `- ${finding.severity.toUpperCase()} [${finding.category.replace(/_/g, " ")}] ${safeCommentText(finding.file)}:${finding.lineStart ?? "?"} — ${safeCommentText(finding.message, 600)}`).join("\n").slice(0, 5_000);
   await client.upsertCheckRun(repository, { name: "DamnProof", headSha: commitSha, conclusion, title: `DamnProof ${result.status.toUpperCase()}`, summary }, token);
   const marker = evaluationCommentMarker(repository, pullRequestNumber);
   const body = `${marker}\n## DamnProof ${result.status.toUpperCase()}\n\n${summary}\n\nDamnProof flags evidence gaps; it does not guarantee truth.`.slice(0, 6_000);
