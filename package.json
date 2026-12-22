@@ -20,10 +20,10 @@
     "node": ">=20"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261214.1",
-    "@types/node": "^22.0.0",
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@types/node": "^26.6.12",
     "tsx": "^4.19.0",
-    "typescript": "^5.7.0",
+    "typescript": "^7.1.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"
   }
