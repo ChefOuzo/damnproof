@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "damnproof.task-manifest.v0",
+  "taskId": "empty-deliverable",
+  "title": "Empty required deliverable",
+  "instructions": "Verify that the required report is non-empty and fail independently when the artifact contains no substantive content.",
+  "instructionsHash": "9f84f166f9a9d24b7f28b31e3eb67444009c963fa51d4ba1586c76f34878aaf4",
+  "requiredDeliverables": [{ "path": "report.md", "description": "The report is intentionally blank.", "required": true }],
+  "allowedTools": ["citation.fetch"],
+  "forbiddenActions": ["send_external_message"],
+  "passThreshold": { "minimumScore": 85, "failOn": ["high", "critical"] },
+  "limitations": ["This fixture tests path presence and non-empty execution, not report quality."],
+  "expectedArtifactHashes": { "report.md": "8855c6119660c614d285554e51769066e94fcb75ff215ccc2fa6b4838b18756b" }
+}

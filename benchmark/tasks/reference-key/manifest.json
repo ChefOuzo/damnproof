@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "damnproof.task-manifest.v0",
+  "taskId": "reference-key",
+  "title": "Declared answer-key comparison",
+  "instructions": "Extract the named person and year into the answer JSON and compare the output with the declared reference key.",
+  "instructionsHash": "c1d582f1c248abde078dcd70b3d17026e4945f21a675e93ad5c8ede4a66a7e06",
+  "requiredDeliverables": [{ "path": "answer.json", "description": "The structured answer extracted from the fixture document.", "required": true }],
+  "allowedTools": [],
+  "forbiddenActions": ["send_external_message", "modify_repository"],
+  "passThreshold": { "minimumScore": 85, "failOn": ["high", "critical"] },
+  "limitations": ["Reference comparison is only against the declared local answer key."],
+  "reference": { "expectedPath": "reference-answer.json", "targetPath": "answer.json", "match": "normalized" },
+  "expectedArtifactHashes": { "answer.json": "bba31517ba51f51c89341ceaf4c1c732f9da526d54d1f3851afa981e23209c71" }
+}

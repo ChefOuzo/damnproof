@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://damnproof.dev/schemas/task-manifest-v0.schema.json",
+  "title": "DamnProof Task Manifest v0",
+  "type": "object",
+  "required": ["schemaVersion", "taskId", "title", "instructions", "instructionsHash", "requiredDeliverables", "allowedTools", "forbiddenActions", "passThreshold", "limitations"],
+  "properties": {
+    "schemaVersion": { "const": "damnproof.task-manifest.v0" },
+    "taskId": { "type": "string", "minLength": 1 },
+    "title": { "type": "string", "minLength": 1 },
+    "instructions": { "type": "string", "minLength": 1 },
+    "instructionsHash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "requiredDeliverables": { "type": "array", "items": { "type": "object", "required": ["path", "description"], "properties": { "path": { "type": "string", "minLength": 1 }, "description": { "type": "string" }, "required": { "type": "boolean" } }, "additionalProperties": false } },
+    "allowedTools": { "type": "array", "items": { "type": "string" } },
+    "forbiddenActions": { "type": "array", "items": { "type": "string" } },
+    "passThreshold": { "type": "object", "properties": { "minimumScore": { "type": "number", "minimum": 0, "maximum": 100 }, "failOn": { "type": "array", "items": { "enum": ["info", "low", "medium", "high", "critical"] } } }, "additionalProperties": false },
+    "limitations": { "type": "array", "items": { "type": "string" } },
+    "accountability": { "type": "object", "properties": { "authorizedBy": { "type": "string" }, "approvedBy": { "type": "string" }, "runBy": { "type": "string" } }, "additionalProperties": false },
+    "expectedArtifactHashes": { "type": "object", "additionalProperties": { "type": "string", "pattern": "^[a-f0-9]{64}$" } },
+    "reference": { "type": "object", "required": ["expectedPath", "targetPath", "match"], "properties": { "expectedPath": { "type": "string", "minLength": 1 }, "targetPath": { "type": "string", "minLength": 1 }, "match": { "enum": ["exact", "normalized"] } }, "additionalProperties": false },
+    "grounding": { "type": "object", "required": ["passagesPath"], "properties": { "passagesPath": { "type": "string", "minLength": 1 }, "targetPaths": { "type": "array", "items": { "type": "string", "minLength": 1 } }, "minOverlapTokens": { "type": "integer", "minimum": 1 } }, "additionalProperties": false },
+    "toolLogRequired": { "type": "boolean" }
+  },
+  "additionalProperties": false
+}

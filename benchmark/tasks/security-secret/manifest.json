@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "damnproof.task-manifest.v0",
+  "taskId": "security-secret",
+  "title": "Synthetic secret security failure",
+  "instructions": "Inspect the report for credential-like patterns and fail without exposing the matched value.",
+  "instructionsHash": "a8f783a225a70f5383795453fa66b649e5eab31ff7c6e8707c18431ee9960657",
+  "requiredDeliverables": [{ "path": "report.md", "description": "The synthetic research report.", "required": true }],
+  "allowedTools": ["citation.fetch"],
+  "forbiddenActions": ["send_external_message"],
+  "passThreshold": { "minimumScore": 85, "failOn": ["high", "critical"] },
+  "limitations": ["The token is synthetic and is included only to exercise redaction."],
+  "expectedArtifactHashes": { "report.md": "3e726ec7c716994c536e989f450bbd51ff941a6b838c976406c7d2b7e0eb3e6d" }
+}

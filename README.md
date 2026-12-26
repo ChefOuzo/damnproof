@@ -24,6 +24,18 @@ npx damnproof check ./report.md --format sarif
 
 Use `--offline` for deterministic local demonstrations. Automated tests use injected mock fetchers and never call arbitrary public URLs.
 
+## Independent assurance track
+
+The Evidence evaluator is Module 1 of the local-first DamnProof assurance framework. A task manifest records instructions, required deliverables, allowed tools, forbidden actions, and thresholds. `check --receipt` emits a signed Execution Receipt containing checker results, artifact hashes, and limitations; `verify` detects tampering.
+
+```bash
+npx damnproof check ./report.md --offline --receipt ./receipt.json --key ./.damnproof-key.json
+npx damnproof verify ./receipt.json
+npm run benchmark
+```
+
+`npm run benchmark` writes an offline Accountability Index v0 summary and eleven per-task receipts under `benchmark/out`; `npm run index:replay` runs thirteen pre-recorded output cells and writes `replay-summary.json`. Read the [Index v0 public note](docs/index-v0.md), [10-minute assurance quickstart](docs/assurance-quickstart.md), [policy guide](docs/policy.md), [evidence-pack guide](docs/evidence-pack.md), [offline capture guide](docs/capture.md), [reference and grounding guide](docs/grounding-and-reference.md), [replay guide](docs/replay.md), [signing-key note](docs/signing-keys.md), [LIMITATIONS.md](LIMITATIONS.md), [the assurance review](docs/assurance-review.md), and [the control mapping](docs/control-mapping.md).
+
 ## Free core, paid operation
 
 The local evaluator and developer-facing repository are free. DamnProof Cloud will charge for the recurring operation: private repositories, continuous pull-request checks, retained history, shared policies, alerts, higher limits, and team workflows.

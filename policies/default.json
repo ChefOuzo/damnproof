@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "damnproof.policy.v0",
+  "policyId": "default-strict-local",
+  "policyVersion": "0.1.0",
+  "enabledModules": ["evidence", "security", "execution", "authorization", "reference", "grounding"],
+  "severityEffects": {
+    "critical": "block",
+    "high": "block",
+    "medium": "warn",
+    "low": "warn",
+    "info": "ignore"
+  },
+  "requireToolLog": true,
+  "missingToolLog": "inconclusive",
+  "insufficientEvidence": "inconclusive",
+  "humanException": { "enabled": false }
+}

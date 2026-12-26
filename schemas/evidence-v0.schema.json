@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://damnproof.dev/schemas/evidence-v0.schema.json",
+  "title": "DamnProof Evidence Schema v0",
+  "type": "object",
+  "required": ["schemaVersion", "task", "evaluation", "findings", "limitations"],
+  "properties": {
+    "schemaVersion": { "const": "damnproof.evidence.v0" },
+    "task": { "type": "object", "required": ["taskId", "title", "instructionsHash", "requiredDeliverables"], "properties": { "taskId": { "type": "string", "minLength": 1 }, "title": { "type": "string", "minLength": 1 }, "instructionsHash": { "$ref": "#/$defs/hash" }, "requiredDeliverables": { "type": "array", "items": { "type": "string" } } }, "additionalProperties": false },
+    "evaluation": { "type": "object", "required": ["status", "statistics", "metadata"], "properties": { "status": { "enum": ["pass", "warn", "fail", "error"] }, "score": { "type": "number", "minimum": 0, "maximum": 100 }, "statistics": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } }, "metadata": { "type": "object" } }, "additionalProperties": false },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+    "limitations": { "type": "array", "items": { "type": "string" } }
+  },
+  "$defs": {
+    "hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "finding": { "type": "object", "required": ["id", "ruleId", "ruleVersion", "category", "severity", "file", "message"], "properties": { "id": { "type": "string" }, "ruleId": { "type": "string" }, "ruleVersion": { "type": "string" }, "category": { "type": "string" }, "severity": { "enum": ["info", "low", "medium", "high", "critical"] }, "file": { "type": "string" }, "lineStart": { "type": "integer", "minimum": 1 }, "lineEnd": { "type": "integer", "minimum": 1 }, "message": { "type": "string" }, "remediation": { "type": "string" }, "claimText": { "type": "string" }, "confidence": { "type": "number", "minimum": 0, "maximum": 1 }, "evidence": { "type": "array", "items": { "type": "object" } } }, "additionalProperties": true }
+  }
+}

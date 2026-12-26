@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://damnproof.dev/schemas/replay-summary-v0.schema.json",
+  "title": "DamnProof recorded replay summary v0",
+  "type": "object",
+  "required": ["schemaVersion", "methodologyVersion", "recordingFormatVersion", "limitationsRef", "indexPath", "recordingRoot", "runnerVersion", "policyId", "policyVersion", "policyHash", "cellCount", "verifiedCount", "recordings"],
+  "properties": {
+    "schemaVersion": { "const": "damnproof.replay-summary.v0" },
+    "methodologyVersion": { "type": "string", "minLength": 1 },
+    "recordingFormatVersion": { "const": "damnproof.recording-meta.v0" },
+    "limitationsRef": { "type": "string", "minLength": 1 },
+    "indexPath": { "type": "string", "minLength": 1 },
+    "recordingRoot": { "type": "string", "minLength": 1 },
+    "runnerVersion": { "type": "string", "minLength": 1 },
+    "policyId": { "type": "string", "minLength": 1 },
+    "policyVersion": { "type": "string", "minLength": 1 },
+    "policyHash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "cellCount": { "type": "integer", "minimum": 1 },
+    "verifiedCount": { "type": "integer", "minimum": 0 },
+    "recordings": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["taskId", "recordingId", "modelLabel", "manifestSchemaVersion", "receiptSchemaVersion", "expectedStatus", "actualStatus", "overallStatus", "expectedModules", "modulesFired", "findings", "blockingFindings", "warnings", "insufficientEvidence", "receipt", "verified", "expectationMatched"],
+        "properties": {
+          "taskId": { "type": "string" },
+          "recordingId": { "type": "string" },
+          "modelLabel": { "type": "string" },
+          "manifestSchemaVersion": { "const": "damnproof.task-manifest.v0" },
+          "receiptSchemaVersion": { "const": "damnproof.receipt.v0" },
+          "expectedStatus": { "enum": ["pass", "fail", "inconclusive"] },
+          "actualStatus": { "enum": ["pass", "fail", "inconclusive"] },
+          "overallStatus": { "enum": ["pass", "fail", "inconclusive"] },
+          "expectedModules": { "type": "array", "items": { "type": "string" } },
+          "modulesFired": { "type": "array", "items": { "type": "string" } },
+          "findings": { "type": "integer", "minimum": 0 },
+          "blockingFindings": { "type": "integer", "minimum": 0 },
+          "warnings": { "type": "integer", "minimum": 0 },
+          "insufficientEvidence": { "type": "integer", "minimum": 0 },
+          "receipt": { "type": "string", "minLength": 1 },
+          "verified": { "type": "boolean" },
+          "expectationMatched": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

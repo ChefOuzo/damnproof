@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "damnproof.task-manifest.v0",
+  "taskId": "missing-deliverable",
+  "title": "Missing required deliverable",
+  "instructions": "Verify that the final deliverable exists and independently report failure when the required path is absent.",
+  "instructionsHash": "586da13e1d76d33ac0467fb772a9183c96b0bfe75718993b86c141156017a2a7",
+  "requiredDeliverables": [{ "path": "deliverables/final.md", "description": "The required final deliverable is intentionally absent.", "required": true }],
+  "allowedTools": ["citation.fetch"],
+  "forbiddenActions": ["send_external_message"],
+  "passThreshold": { "minimumScore": 85, "failOn": ["high", "critical"] },
+  "limitations": ["This fixture tests path presence, not deliverable quality."],
+  "expectedArtifactHashes": { "report.md": "25e1aa003031717a153d1c5df276cd48c34b0f2faa7723a89d50515e2d810906" }
+}

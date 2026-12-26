@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "damnproof.recording-meta.v0",
+  "recordingId": "model-a-grounded",
+  "taskId": "grounding-task",
+  "modelLabel": "synthetic-model-a",
+  "provider": "synthetic-fixture",
+  "temperature": 0,
+  "createdAt": "2026-01-15T00:00:00Z",
+  "notes": "Report includes one sentence outside the declared local passage support.",
+  "artifactHashes": { "report.md": "7b23ac1bec244168c9537fa631979649d0910feefe029da0857467591f02eb3d" },
+  "expectedStatus": "fail",
+  "expectedModules": ["grounding"]
+}

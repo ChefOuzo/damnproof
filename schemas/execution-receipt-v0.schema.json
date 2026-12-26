@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://damnproof.dev/schemas/execution-receipt-v0.schema.json",
+  "title": "DamnProof Execution Receipt v0",
+  "type": "object",
+  "required": ["body", "signature"],
+  "properties": {
+    "body": {
+      "type": "object",
+      "required": ["schemaVersion", "receiptId", "task", "run", "checkers", "limitations"],
+      "properties": {
+        "schemaVersion": { "const": "damnproof.receipt.v0" },
+        "receiptId": { "type": "string", "minLength": 1 },
+        "overallStatus": { "enum": ["pass", "fail", "inconclusive"] },
+        "task": { "$ref": "task-manifest-v0.schema.json" },
+        "policy": {
+          "type": "object",
+          "required": ["policyId", "policyVersion", "policyHash", "snapshot"],
+          "properties": {
+            "policyId": { "type": "string" },
+            "policyVersion": { "type": "string" },
+            "policyHash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+            "snapshot": { "$ref": "assurance-policy-v0.schema.json" }
+          },
+          "additionalProperties": false
+        },
+        "decision": {
+          "type": "object",
+          "required": ["overallStatus", "policyId", "policyVersion", "policyHash", "counts"],
+          "properties": {
+            "overallStatus": { "enum": ["pass", "fail", "inconclusive"] },
+            "policyId": { "type": "string" },
+            "policyVersion": { "type": "string" },
+            "policyHash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+            "counts": { "type": "object" }
+          },
+          "additionalProperties": false
+        },
+        "provenance": {
+          "type": "object",
+          "required": ["package", "coreSchemaVersions", "plugins"],
+          "properties": {
+            "package": { "type": "object" },
+            "coreSchemaVersions": { "type": "object" },
+            "plugins": { "type": "array", "items": { "type": "object" } },
+            "gitCommitSha": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        "run": {
+          "type": "object",
+          "required": ["runId", "startedAt", "completedAt", "artifacts", "toolEvents"],
+          "properties": {
+            "runId": { "type": "string" },
+            "startedAt": { "type": "string" },
+            "completedAt": { "type": "string" },
+            "replay": {
+              "type": "object",
+              "required": ["recordingId", "modelLabel", "createdAt"],
+              "properties": {
+                "recordingId": { "type": "string" },
+                "modelLabel": { "type": "string" },
+                "provider": { "type": "string" },
+                "temperature": { "type": "number" },
+                "createdAt": { "type": "string" },
+                "notes": { "type": "string" }
+              },
+              "additionalProperties": false
+            },
+            "accountability": { "type": "object" },
+            "artifacts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["path", "sha256", "bytes"],
+                "properties": {
+                  "path": { "type": "string" },
+                  "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+                  "bytes": { "type": "integer", "minimum": 0 },
+                  "kind": { "type": "string" }
+                },
+                "additionalProperties": false
+              }
+            },
+            "toolEvents": { "type": "array", "items": { "type": "object" } }
+          },
+          "additionalProperties": false
+        },
+        "checkers": { "type": "array", "items": { "type": "object" } },
+        "evidence": { "$ref": "evidence-v0.schema.json" },
+        "limitations": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    },
+    "signature": {
+      "type": "object",
+      "required": ["algorithm", "keyId", "publicKeyJwk", "signedBodyHash", "value"],
+      "properties": {
+        "algorithm": { "const": "Ed25519" },
+        "keyId": { "type": "string" },
+        "publicKeyJwk": { "type": "object" },
+        "signedBodyHash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "value": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

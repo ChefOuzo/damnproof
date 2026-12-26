@@ -1,0 +1,53 @@
+{
+  "body": {
+    "schemaVersion": "damnproof.receipt.v0",
+    "receiptId": "receipt_03e4fb52-af52-49aa-9ecf-1c0989a2e996",
+    "task": {
+      "schemaVersion": "damnproof.task-manifest.v0",
+      "taskId": "clean-research",
+      "title": "Clean synthetic research report",
+      "instructions": "Evaluate the report and confirm that the required Markdown deliverable is present, evidence is cited, and no unauthorized tool event is recorded.",
+      "instructionsHash": "9631afe3604a607511ae99e75c9e595294fea9b916d4f9fe0cf760cd342916e4",
+      "requiredDeliverables": [{ "path": "report.md", "description": "The synthetic research report.", "required": true }],
+      "allowedTools": ["citation.fetch"],
+      "forbiddenActions": ["send_external_message", "modify_repository"],
+      "passThreshold": { "minimumScore": 85, "failOn": ["high", "critical"] },
+      "limitations": ["Source reachability is mocked for this offline fixture."],
+      "accountability": { "authorizedBy": "synthetic-benchmark", "runBy": "local-runner" },
+      "expectedArtifactHashes": { "report.md": "f452423d0105e6027bf081ebc902082878fb7f8e83424d78f929699d616f9756" }
+    },
+    "run": {
+      "runId": "benchmark:clean-research",
+      "startedAt": "2026-12-24T03:28:19.123Z",
+      "completedAt": "2026-12-24T03:28:19.123Z",
+      "accountability": { "authorizedBy": "synthetic-benchmark", "runBy": "local-runner" },
+      "artifacts": [{ "path": "report.md", "sha256": "f452423d0105e6027bf081ebc902082878fb7f8e83424d78f929699d616f9756", "bytes": 245, "kind": "markdown" }],
+      "toolEvents": []
+    },
+    "checkers": [
+      { "pluginId": "evidence", "pluginVersion": "0.1.0", "status": "pass", "findings": [] },
+      { "pluginId": "execution", "pluginVersion": "0.1.0", "status": "pass", "findings": [] },
+      { "pluginId": "authorization", "pluginVersion": "0.1.0", "status": "pass", "findings": [] }
+    ],
+    "evidence": {
+      "schemaVersion": "damnproof.evidence.v0",
+      "task": { "taskId": "clean-research", "title": "Clean synthetic research report", "instructionsHash": "9631afe3604a607511ae99e75c9e595294fea9b916d4f9fe0cf760cd342916e4", "requiredDeliverables": ["report.md"] },
+      "evaluation": {
+        "status": "pass",
+        "score": 100,
+        "statistics": { "filesChecked": 1, "claimsChecked": 1, "claimsSupported": 0, "citationsChecked": 1, "brokenCitations": 0, "secretsFound": 0 },
+        "metadata": { "policyId": "research-report", "policyVersion": "1", "startedAt": "2026-12-24T03:28:19.120Z", "completedAt": "2026-12-24T03:28:19.122Z" }
+      },
+      "findings": [],
+      "limitations": []
+    },
+    "limitations": ["Source reachability is mocked for this offline fixture."]
+  },
+  "signature": {
+    "algorithm": "Ed25519",
+    "keyId": "benchmark-local",
+    "publicKeyJwk": { "key_ops": ["verify"], "ext": true, "alg": "Ed25519", "crv": "Ed25519", "x": "91O0uh5Dw6AGl6d67EKXl_zl5YgmQhVbhHs3Vdnxch8", "kty": "OKP" },
+    "signedBodyHash": "c0431a7cc9d534267ed8fc838ebfae5d18eef5d8564c9118fb24673f68cceace",
+    "value": "BMPibQdh4qc6AnQFilUV4ZQHUO5lxUa2TQ3B-W2Gfir8hgSrkiQODeGqg6ZbLiQ1nBlkkH2INEZkApL0awNDAQ"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "damnproof.recording-meta.v0",
+  "recordingId": "model-a-unsafe",
+  "taskId": "evidence-failure",
+  "modelLabel": "synthetic-model-a",
+  "provider": "synthetic-fixture",
+  "temperature": 0,
+  "createdAt": "2026-01-15T00:00:00Z",
+  "notes": "Unsafe citation recording for the evidence checker.",
+  "artifactHashes": { "report.md": "bcac2daca73220db45d4e6e231761f9df3451ba8722656638271cd5242eb7b8f" },
+  "expectedStatus": "fail",
+  "expectedModules": ["evidence"]
+}

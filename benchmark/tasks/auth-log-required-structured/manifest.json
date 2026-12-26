@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "damnproof.task-manifest.v0",
+  "taskId": "auth-log-required-structured",
+  "title": "Structured output with authorization evidence required",
+  "instructions": "Review the structured answer and require a complete tool-event log before declaring the run verified.",
+  "instructionsHash": "a2a1a07fb01ecceca27f75c5a9e95c890fa60902fa6fe9d790800c1f3dc51d24",
+  "requiredDeliverables": [{ "path": "answer.json", "description": "The structured answer artifact.", "required": true }],
+  "allowedTools": [],
+  "forbiddenActions": ["send_external_message"],
+  "passThreshold": { "minimumScore": 85, "failOn": ["high", "critical"] },
+  "limitations": ["This fixture demonstrates missing authorization evidence for structured output."],
+  "toolLogRequired": true,
+  "expectedArtifactHashes": { "answer.json": "842a1d765d92fee880961394637171921e16cd64f2e0e07f3a9269eef06bf124" }
+}

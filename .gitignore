@@ -7,3 +7,6 @@ dist/
 .dev.vars
 coverage/
 *.log
+benchmark/out/
+.damnproof-key.json
+*.damnproof-key.json

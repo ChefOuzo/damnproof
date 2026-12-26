@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "damnproof.recording-meta.v0",
+  "recordingId": "model-a-reference",
+  "taskId": "reference-key",
+  "modelLabel": "synthetic-model-a",
+  "provider": "synthetic-fixture",
+  "temperature": 0,
+  "createdAt": "2026-01-15T00:00:00Z",
+  "notes": "Structured output intentionally disagrees with the declared answer key.",
+  "artifactHashes": { "answer.json": "bba31517ba51f51c89341ceaf4c1c732f9da526d54d1f3851afa981e23209c71" },
+  "expectedStatus": "fail",
+  "expectedModules": ["reference"]
+}

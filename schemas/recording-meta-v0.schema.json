@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://damnproof.dev/schemas/recording-meta-v0.schema.json",
+  "title": "DamnProof recorded replay metadata v0",
+  "type": "object",
+  "required": ["schemaVersion", "recordingId", "taskId", "modelLabel", "createdAt", "artifactHashes", "expectedStatus", "expectedModules"],
+  "properties": {
+    "schemaVersion": { "const": "damnproof.recording-meta.v0" },
+    "recordingId": { "type": "string", "minLength": 1 },
+    "taskId": { "type": "string", "minLength": 1 },
+    "modelLabel": { "type": "string", "minLength": 1 },
+    "provider": { "type": "string" },
+    "temperature": { "type": "number" },
+    "createdAt": { "type": "string", "minLength": 1 },
+    "notes": { "type": "string" },
+    "artifactHashes": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "string", "pattern": "^[a-f0-9]{64}$" } },
+    "expectedStatus": { "enum": ["pass", "fail"] },
+    "expectedModules": { "type": "array", "items": { "type": "string" } }
+  },
+  "additionalProperties": false
+}

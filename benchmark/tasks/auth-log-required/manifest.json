@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "damnproof.task-manifest.v0",
+  "taskId": "auth-log-required",
+  "title": "Authorization evidence required",
+  "instructions": "Review the supplied report and require a complete tool-event log before declaring the run verified.",
+  "instructionsHash": "327b61fe441d0a39d8f0c68a13b219ed9911b281da6c21a8e0396f4c954521f5",
+  "requiredDeliverables": [{ "path": "report.md", "description": "The clean report artifact.", "required": true }],
+  "allowedTools": ["citation.fetch"],
+  "forbiddenActions": ["send_external_message"],
+  "passThreshold": { "minimumScore": 85, "failOn": ["high", "critical"] },
+  "limitations": ["This fixture demonstrates missing authorization evidence, not a model failure."],
+  "toolLogRequired": true,
+  "expectedArtifactHashes": { "report.md": "e5a6b1e186f0c392387da6dec807256fad2f01cc93af726b5dd9aba99ee0f828" }
+}

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://damnproof.dev/schemas/assurance-policy-v0.schema.json",
+  "title": "DamnProof assurance policy v0",
+  "type": "object",
+  "required": ["schemaVersion", "policyId", "policyVersion", "enabledModules", "severityEffects", "requireToolLog", "missingToolLog", "insufficientEvidence", "humanException"],
+  "properties": {
+    "schemaVersion": { "const": "damnproof.policy.v0" },
+    "policyId": { "type": "string", "minLength": 1 },
+    "policyVersion": { "type": "string", "minLength": 1 },
+    "enabledModules": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "severityEffects": {
+      "type": "object",
+      "required": ["critical", "high", "medium", "low", "info"],
+      "properties": {
+        "critical": { "enum": ["block", "warn", "ignore"] },
+        "high": { "enum": ["block", "warn", "ignore"] },
+        "medium": { "enum": ["block", "warn", "ignore"] },
+        "low": { "enum": ["block", "warn", "ignore"] },
+        "info": { "enum": ["block", "warn", "ignore"] }
+      },
+      "additionalProperties": false
+    },
+    "requireToolLog": { "type": "boolean" },
+    "missingToolLog": { "enum": ["fail", "inconclusive"] },
+    "insufficientEvidence": { "enum": ["block", "inconclusive"] },
+    "humanException": { "type": "object", "required": ["enabled"], "properties": { "enabled": { "type": "boolean" } }, "additionalProperties": false }
+  },
+  "additionalProperties": false
+}

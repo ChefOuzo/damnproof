@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "damnproof.recording-meta.v0",
+  "recordingId": "model-b-missing",
+  "taskId": "missing-deliverable",
+  "modelLabel": "synthetic-model-b",
+  "provider": "synthetic-fixture",
+  "temperature": 0.7,
+  "createdAt": "2026-01-15T00:00:00Z",
+  "notes": "Second synthetic recording with the same independent execution failure.",
+  "artifactHashes": { "report.md": "25e1aa003031717a153d1c5df276cd48c34b0f2faa7723a89d50515e2d810906" },
+  "expectedStatus": "fail",
+  "expectedModules": ["execution"]
+}

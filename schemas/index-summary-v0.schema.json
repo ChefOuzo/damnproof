@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://damnproof.dev/schemas/index-summary-v0.schema.json",
+  "title": "DamnProof Accountability Index v0 summary",
+  "type": "object",
+  "required": ["schemaVersion", "methodologyVersion", "limitationsRef", "indexPath", "runnerVersion", "taskCount", "policyId", "policyVersion", "policyHash", "tasks"],
+  "properties": {
+    "schemaVersion": { "const": "damnproof.index-summary.v0" },
+    "methodologyVersion": { "type": "string", "minLength": 1 },
+    "limitationsRef": { "type": "string", "minLength": 1 },
+    "indexPath": { "type": "string", "minLength": 1 },
+    "runnerVersion": { "type": "string", "minLength": 1 },
+    "policyId": { "type": "string", "minLength": 1 },
+    "policyVersion": { "type": "string", "minLength": 1 },
+    "policyHash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "taskCount": { "type": "integer", "minimum": 6 },
+    "tasks": {
+      "type": "array",
+      "minItems": 6,
+      "items": {
+        "type": "object",
+        "required": ["taskId", "directory", "manifestSchemaVersion", "receiptSchemaVersion", "expectedStatus", "actualStatus", "overallStatus", "expectedModules", "modulesFired", "findings", "blockingFindings", "warnings", "insufficientEvidence", "receipt", "verified", "expectationMatched"],
+        "properties": {
+          "taskId": { "type": "string" },
+          "directory": { "type": "string" },
+          "manifestSchemaVersion": { "const": "damnproof.task-manifest.v0" },
+          "receiptSchemaVersion": { "const": "damnproof.receipt.v0" },
+          "expectedStatus": { "enum": ["pass", "fail", "inconclusive"] },
+          "actualStatus": { "enum": ["pass", "fail", "inconclusive"] },
+          "overallStatus": { "enum": ["pass", "fail", "inconclusive"] },
+          "expectedModules": { "type": "array", "items": { "type": "string" } },
+          "modulesFired": { "type": "array", "items": { "type": "string" } },
+          "findings": { "type": "integer", "minimum": 0 },
+          "blockingFindings": { "type": "integer", "minimum": 0 },
+          "warnings": { "type": "integer", "minimum": 0 },
+          "insufficientEvidence": { "type": "integer", "minimum": 0 },
+          "receipt": { "type": "string", "minLength": 1 },
+          "verified": { "type": "boolean" },
+          "expectationMatched": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

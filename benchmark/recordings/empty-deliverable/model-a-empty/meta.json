@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "damnproof.recording-meta.v0",
+  "recordingId": "model-a-empty",
+  "taskId": "empty-deliverable",
+  "modelLabel": "synthetic-model-a",
+  "provider": "synthetic-fixture",
+  "temperature": 0,
+  "createdAt": "2026-01-15T00:00:00Z",
+  "notes": "Empty artifact recording for the execution checker.",
+  "artifactHashes": { "report.md": "8855c6119660c614d285554e51769066e94fcb75ff215ccc2fa6b4838b18756b" },
+  "expectedStatus": "fail",
+  "expectedModules": ["evidence", "execution"]
+}

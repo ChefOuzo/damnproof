@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://damnproof.dev/schemas/index-v0.schema.json",
+  "title": "DamnProof Accountability Index v0 lockfile",
+  "type": "object",
+  "required": ["schemaVersion", "methodologyVersion", "limitationsRef", "fixtureLock", "tasks"],
+  "properties": {
+    "schemaVersion": { "const": "damnproof.index.v0" },
+    "methodologyVersion": { "type": "string", "minLength": 1 },
+    "limitationsRef": { "type": "string", "minLength": 1 },
+    "fixtureLock": { "type": "string", "minLength": 1 },
+    "tasks": {
+      "type": "array",
+      "minItems": 6,
+      "items": {
+        "type": "object",
+        "required": ["taskId", "directory", "expectedStatus", "expectedModules"],
+        "properties": {
+          "taskId": { "type": "string", "minLength": 1 },
+          "directory": { "type": "string", "minLength": 1 },
+          "expectedStatus": { "enum": ["pass", "fail"] },
+          "expectedModules": { "type": "array", "items": { "type": "string" } }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

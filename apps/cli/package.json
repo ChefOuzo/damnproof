@@ -9,5 +9,5 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test"
   },
-  "dependencies": { "@damnproof/core": "0.1.0" }
+  "dependencies": { "@damnproof/core": "0.1.0", "@damnproof/evidence": "0.1.0" }
 }

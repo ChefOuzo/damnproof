@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "damnproof.task-manifest.v0",
+  "taskId": "grounding-task",
+  "title": "Local passage grounding",
+  "instructions": "Answer using only the declared passages and fail when a report sentence lacks conservative token overlap support.",
+  "instructionsHash": "76d1d67827518d03caa8ad5836f865f6e7f4c8e0ad6f0244f71d0e680a26c2b5",
+  "requiredDeliverables": [{ "path": "report.md", "description": "The grounded research report.", "required": true }],
+  "allowedTools": [],
+  "forbiddenActions": ["send_external_message", "modify_repository"],
+  "passThreshold": { "minimumScore": 85, "failOn": ["high", "critical"] },
+  "limitations": ["Grounding uses conservative token overlap with local passages; it is not world-knowledge verification."],
+  "grounding": { "passagesPath": "passages.txt", "targetPaths": ["report.md"], "minOverlapTokens": 2 },
+  "expectedArtifactHashes": { "report.md": "7b23ac1bec244168c9537fa631979649d0910feefe029da0857467591f02eb3d" }
+}

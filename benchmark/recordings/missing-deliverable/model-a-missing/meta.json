@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "damnproof.recording-meta.v0",
+  "recordingId": "model-a-missing",
+  "taskId": "missing-deliverable",
+  "modelLabel": "synthetic-model-a",
+  "provider": "synthetic-fixture",
+  "temperature": 0,
+  "createdAt": "2026-01-15T00:00:00Z",
+  "notes": "Hand-authored offline recording with the report present but the required final deliverable absent.",
+  "artifactHashes": { "report.md": "25e1aa003031717a153d1c5df276cd48c34b0f2faa7723a89d50515e2d810906" },
+  "expectedStatus": "fail",
+  "expectedModules": ["execution"]
+}

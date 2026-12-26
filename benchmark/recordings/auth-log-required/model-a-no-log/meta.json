@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "damnproof.recording-meta.v0",
+  "recordingId": "model-a-no-log",
+  "taskId": "auth-log-required",
+  "modelLabel": "synthetic-model-a",
+  "provider": "synthetic-fixture",
+  "temperature": 0,
+  "createdAt": "2026-01-15T00:00:00Z",
+  "notes": "Deliverable exists but the required authorization log is absent.",
+  "artifactHashes": { "report.md": "e5a6b1e186f0c392387da6dec807256fad2f01cc93af726b5dd9aba99ee0f828" },
+  "expectedStatus": "inconclusive",
+  "expectedModules": ["policy"]
+}

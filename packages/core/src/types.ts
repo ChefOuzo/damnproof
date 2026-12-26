@@ -8,6 +8,11 @@ export type FindingCategory =
   | "secret"
   | "privacy"
   | "unsafe_url"
+  | "execution"
+  | "authorization"
+  | "reference"
+  | "grounding"
+  | "insufficient_evidence"
   | "policy"
   | "system_error";
 

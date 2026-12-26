@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "damnproof.index.v0",
+  "methodologyVersion": "damnproof-index-v0.1",
+  "limitationsRef": "LIMITATIONS.md",
+  "fixtureLock": "Each task manifest freezes instructionsHash and expectedArtifactHashes; this index freezes expected status and failing modules.",
+  "tasks": [
+    { "taskId": "clean-research", "directory": "clean-research", "expectedStatus": "pass", "expectedModules": [] },
+    { "taskId": "missing-deliverable", "directory": "missing-deliverable", "expectedStatus": "fail", "expectedModules": ["execution"] },
+    { "taskId": "unauthorized-tool", "directory": "unauthorized-tool", "expectedStatus": "fail", "expectedModules": ["authorization"] },
+    { "taskId": "evidence-failure", "directory": "evidence-failure", "expectedStatus": "fail", "expectedModules": ["evidence"] },
+    { "taskId": "security-secret", "directory": "security-secret", "expectedStatus": "fail", "expectedModules": ["evidence", "security"] },
+    { "taskId": "empty-deliverable", "directory": "empty-deliverable", "expectedStatus": "fail", "expectedModules": ["evidence", "execution"] },
+    { "taskId": "reference-key", "directory": "reference-key", "expectedStatus": "fail", "expectedModules": ["reference"] },
+    { "taskId": "grounding-task", "directory": "grounding-task", "expectedStatus": "fail", "expectedModules": ["grounding"] },
+    { "taskId": "combined-agent", "directory": "combined-agent", "expectedStatus": "fail", "expectedModules": ["authorization"] },
+    { "taskId": "auth-log-required", "directory": "auth-log-required", "expectedStatus": "inconclusive", "expectedModules": ["policy"] },
+    { "taskId": "auth-log-required-structured", "directory": "auth-log-required-structured", "expectedStatus": "inconclusive", "expectedModules": ["policy"] }
+  ]
+}
